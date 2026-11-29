@@ -105,13 +105,28 @@ local function gangInGroup()
   end
   local prefix = (ns.S(IsInRaid) and "raid") or "party"
   local seen = { [ns.pid] = true }
+  local hidden = false
   for i = 1, n do
     local name = ns.S(UnitName, prefix .. i)
+    if name == nil and ns.S(UnitExists, prefix .. i) ~= false then hidden = true end
     local pid = name and byName[name]
     if pid and not seen[pid] then seen[pid] = true pids[#pids + 1] = pid end
   end
+  -- (1.4.81) inside instances the game hides party names: the gang members seen in this group before
+  -- (while names showed) still count, so only one of you posts the run's lines
+  local mem = X.groupMem
+  if hidden then
+    -- more remembered than the group holds now: someone left, so the list can't be trusted
+    if mem and #mem > n then mem = nil end
+    if mem then for _, pid in ipairs(mem) do if not seen[pid] then seen[pid] = true pids[#pids + 1] = pid end end end
+  else
+    X.groupMem = { unpack(pids) }
+    ns.db.groupMem = X.groupMem
+  end
   return pids
 end
+ns:On("GROUP_LEFT", function() X.groupMem = nil if ns.db then ns.db.groupMem = nil end end)
+ns:On("PLAYER_LOGIN", function() X.groupMem = ns.db and ns.db.groupMem or nil end)
 X.GangInGroup = gangInGroup
 
 -- one of the gang in the group posts (the lowest id), so lines don't come twice
@@ -141,7 +156,9 @@ function X:RunSummary(r)
   r = r or run
   if not r then return nil end
   local n, total = ns.Bosses:Count(r.name, r.killed)
-  local _, pr = ns.Pulse:Run()
+  -- (1.4.81) the run's own loot and XP: when the card comes as you leave, the run is already closed
+  local pr = ns.Pulse.RunFor and ns.Pulse:RunFor(r.start)
+  if not pr then pr = select(2, ns.Pulse:Run()) end
   local floorName, floorN = nil, 0
   for name, k in pairs(r.deathsBy or {}) do if k > floorN then floorName, floorN = name, k end end
   local fastName, fastSecs
@@ -281,7 +298,7 @@ C_Timer.NewTicker(5, function()
   end
   if ns.Now() - run.leftAt - (run.deadFor or 0) > X.RUN_FALLBACK then endRun("5 minutes outside") end
 end)
-ns:On("GROUP_ROSTER_UPDATE", function() C_Timer.After(1, X.CheckRunEnd) end)
+ns:On("GROUP_ROSTER_UPDATE", function() C_Timer.After(1, X.CheckRunEnd) pcall(gangInGroup) end)
 ns:On("GROUP_LEFT", function() C_Timer.After(1, X.CheckRunEnd) end)
 ns:On("LFG_UPDATE", function() C_Timer.After(1, X.CheckRunEnd) end)
 -- "Wailing Caverns has been reset."

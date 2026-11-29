@@ -2,6 +2,10 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.81", date = "29.11", items = {
+    "Dungeon lines: the gang in the same group shares one line, during the run and at the end (with the longest time)",
+    "Inside dungeons only one of the group posts the run's lines, even though the game hides party names there",
+    "Fix: the run recap showed 0g loot value (and no XP) when it came as you left the dungeon" } },
   { v = "1.4.80", date = "29.11", items = {
     "Auction house sell list: Post and Skip move on to the next item in the list, not back to the top",
     "Selling: the next item's price is fetched while a post goes through, so it's ready when you get there",

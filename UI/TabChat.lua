@@ -165,10 +165,94 @@ function ns.FeedGroupKey(it)
   if k == "BGEND" and it.a ~= "streak" then return "BG:" .. tostring(it.a or ""), "BG" end
 end
 
+-- (1.4.81) a run's segments for one dungeon, for every member who posted there (each oldest first)
+local function runSegments(items, keys, base)
+  local byKey = {}
+  for i, x in ipairs(items) do
+    local k = keys and keys[i]
+    if k == nil then k = ns.FeedGroupKey(x) or false end
+    if k and k:sub(1, 4) == "RUN:" and k:match("^RUN:[^:]*:(.*)$") == base then
+      byKey[k] = byKey[k] or {}
+      table.insert(byKey[k], x)
+    end
+  end
+  local segs = {}
+  for k, list in pairs(byKey) do
+    table.sort(list, function(a, b) return (a.t or 0) < (b.t or 0) end)
+    local cur
+    for _, x in ipairs(list) do
+      if not cur or (x.t or 0) - (cur[#cur].t or 0) > GROUP_GAP.RUN or cur.closed then
+        cur = { key = k }
+        segs[#segs + 1] = cur
+      end
+      cur[#cur + 1] = x
+      if x.kind == "DUNGEON" or x.kind == "RAID" then cur.closed = true end
+    end
+  end
+  return segs
+end
+ns.FeedRunSegments = runSegments
+
+-- the gang members a run line names besides its poster (a boss's "others", an end line's members)
+local function linePids(x)
+  local out = {}
+  if x.kind == "BOSS" then
+    local field = select(4, tostring(x.d or ""):match("^([^:]*):?([^:]*):?([^:]*):?(.*)$"))
+    for pid in tostring(field or ""):gmatch("[^,]+") do out[pid] = true end
+  elseif x.kind == "DUNGEON" then
+    for pid in tostring((tostring(x.d or ""):match("|(.*)$")) or ""):gmatch("[^,]+") do out[pid] = true end
+  end
+  return out
+end
+-- two members' segments are one group: the same boss down within 90 s, one names the other, or the
+-- same run ending within 5 minutes with the same number of bosses (when one side posted no bosses)
+local function sameGroup(a, b)
+  for _, x in ipairs(a) do
+    for _, y in ipairs(b) do
+      if x.kind == "BOSS" and y.kind == "BOSS" and tostring(x.b) == tostring(y.b) and math.abs((x.t or 0) - (y.t or 0)) <= 90 then return true end
+      if math.abs((x.t or 0) - (y.t or 0)) <= GROUP_GAP.RUN and (linePids(x)[y.pid] or linePids(y)[x.pid]) then return true end
+      if x.kind == "DUNGEON" and y.kind == "DUNGEON" and x.a == y.a and math.abs((x.t or 0) - (y.t or 0)) <= 300
+        and tostring(x.d or ""):match("^(%d+)") == tostring(y.d or ""):match("^(%d+)") then return true end
+    end
+  end
+  return false
+end
+local function segId(sg) return sg.key .. ":" .. tostring(sg[1].t) end
+
 -- the group an item belongs to: the list of items (oldest first), its id and its kind
+-- (1.4.81) a run: everyone in the gang in the same group shares one line (their segments join)
 function ns.FeedGroupOf(it, items, keys)
   local key, kind = ns.FeedGroupKey(it)
   if not key then return nil end
+  if kind == "RUN" then
+    local segs = runSegments(items, keys, key:match("^RUN:[^:]*:(.*)$"))
+    local mine
+    for _, sg in ipairs(segs) do for _, x in ipairs(sg) do if x == it then mine = sg end end end
+    if not mine then return nil end
+    -- grow the group: every segment linked to one already in it
+    local inG, list = { [mine] = true }, { mine }
+    local grew = true
+    while grew do
+      grew = false
+      for _, sg in ipairs(segs) do
+        if not inG[sg] then
+          for _, g2 in ipairs(list) do
+            if sameGroup(sg, g2) then inG[sg] = true list[#list + 1] = sg grew = true break end
+          end
+        end
+      end
+    end
+    local found, ids = {}, {}
+    table.sort(list, function(a, b) return (a[1].t or 0) < (b[1].t or 0) end)
+    for _, sg in ipairs(list) do
+      ids[#ids + 1] = segId(sg)
+      for _, x in ipairs(sg) do found[#found + 1] = x end
+      if sg.closed then found.closed = true end
+    end
+    table.sort(found, function(a, b) return (a.t or 0) < (b.t or 0) end)
+    found.segIds = ids
+    return found, ids[1], kind
+  end
   local list = {}
   for i, x in ipairs(items) do
     local k = keys and keys[i]
@@ -242,6 +326,28 @@ function ns.FeedGroupLine(g, kind)
     if last.kind == "DUNGEON" or last.kind == "RAID" then
       local killed = {}
       for _, x in ipairs(g) do if x.kind == "BOSS" then killed[tostring(x.b)] = true end end
+      -- (1.4.81) more of the gang posted the end of the same run: one line with all of them, the longest time
+      local ends, pids, rec = {}, {}, last.rec
+      for _, x in ipairs(g) do
+        if x.kind == last.kind then
+          ends[#ends + 1] = x
+          pids[#pids + 1] = x.pid
+          if x.rec then rec = x.rec end
+        end
+      end
+      if #ends > 1 and last.kind == "DUNGEON" then
+        local dur, bosses, deaths = 0, 0, 0
+        for _, x in ipairs(ends) do
+          dur = math.max(dur, tonumber(x.b) or 0)
+          bosses = math.max(bosses, tonumber((tostring(x.d or ""):match("^(%d+)"))) or 0)
+          deaths = math.max(deaths, tonumber(x.c) or 0)
+        end
+        local line = I("Shield", "8FB8E8") .. names(pids) .. ns.Colorize(" ran " .. ns.RunLabel(last.a, killed) .. " · " .. ns.Duration(dur)
+          .. (bosses > 0 and (" · " .. bosses .. " boss" .. (bosses == 1 and "" or "es")) or "")
+          .. (deaths > 0 and (" · " .. deaths .. " death" .. (deaths == 1 and "" or "s")) or ""), C.text2)
+        if rec then line = line .. ns.Colorize(" · gang record! (was " .. ns.Duration(rec) .. ")", C.gold) end
+        return line
+      end
       local line = ns.FeedShort(setmetatable({ label = ns.RunLabel(last.a, killed) }, { __index = last }))
       if last.rec then line = line .. ns.Colorize(" · gang record! (was " .. ns.Duration(last.rec) .. ")", C.gold) end
       return line

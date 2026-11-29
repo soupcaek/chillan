@@ -118,7 +118,9 @@ function E:Add(kind, text, t, item, pid)
         local xi = x.item
         local done = x.gid ~= gid and xi and ((xi.group and xi.group.closed)
           or (not xi.group and (xi.kind == "BGEND" or xi.kind == "DUNGEON" or xi.kind == "RAID")))
-        if x.gid == gid or (not done and x.gkey == key and (x.t or 0) >= (g[1].firstT or g[1].t or 0) - gap) then
+        local partOf = false
+        for _, id in ipairs(g.segIds or {}) do if x.gid == id then partOf = true end end
+        if x.gid == gid or partOf or (not done and x.gkey == key and (x.t or 0) >= (g[1].firstT or g[1].t or 0) - gap) then
           table.remove(self.entries, i)
           at, atT = i, x.t
         end

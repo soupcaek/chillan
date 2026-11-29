@@ -133,6 +133,14 @@ function P:Run()
   return r, self.run
 end
 
+-- (1.4.81) a run's loot and XP by its start, also after the run has closed
+function P:RunFor(start)
+  if not start then return nil end
+  if self.run and self.run.key == start then return self.run end
+  local saved = ns.db.pulseRun
+  if saved and saved.key == start then return saved end
+end
+
 local lastXP, lastMax, lastMoney
 ns:On("PLAYER_XP_UPDATE", function()
   local xp, mx = ns.S(UnitXP, "player"), ns.S(UnitXPMax, "player")
