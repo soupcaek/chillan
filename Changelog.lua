@@ -2,6 +2,12 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.80", date = "29.11", items = {
+    "Auction house sell list: Post and Skip move on to the next item in the list, not back to the top",
+    "Selling: the next item's price is fetched while a post goes through, so it's ready when you get there",
+    "Typo guard: a price under a third of the cheapest listing turns red and Post asks \"Sure?\" first",
+    "Dungeons: LBRS or UBRS (and the SM and Dire Maul wings) shown from where you stand, before the first boss",
+    "Fix: right-clicking a unit frame in a dungeon gave a menu error; the Cunt List entry is left out inside instances (use /chill cunt Name there)" } },
   { v = "1.4.79", date = "28.11", items = {
     "Market: a sale while you're away from the auction house counts right away (from the price you listed it at); your auctions are remembered between sessions",
     "Market price card: the graph across the top, the facts in two columns under it",
