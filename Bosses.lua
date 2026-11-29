@@ -194,6 +194,54 @@ function B.Key(instance)
   end
   return k
 end
+-- (1.4.80) the side you stand in, before the first kill: the game calls LBRS and UBRS (and the SM and
+-- Dire Maul wings) one instance, but the subzone under the minimap (or the wing's own map) tells them apart.
+-- In a corridor with no subzone of its own the last side seen holds.
+local SUBZONE_WING = {
+  ["blackrock spire"] = {
+    ["tazz'alaor"] = "Lower", ["tazz'alor"] = "Lower", ["skitterweb tunnels"] = "Lower", ["the storehouse"] = "Lower",
+    ["chamber of battle"] = "Lower", ["halycon's lair"] = "Lower", ["mok'doom"] = "Lower",
+    ["blackrock stadium"] = "Upper", ["dragonspire hall"] = "Upper", ["hall of binding"] = "Upper", ["spire throne"] = "Upper",
+    ["the furnace"] = "Upper", ["the molten span"] = "Upper", ["the rookery"] = "Upper",
+  },
+  ["scarlet monastery"] = {
+    ["chamber of atonement"] = "Graveyard", ["forlorn cloister"] = "Graveyard", ["honor's tomb"] = "Graveyard",
+    ["huntsman's cloister"] = "Library", ["gallery of treasures"] = "Library", ["athenaeum"] = "Library",
+    ["training grounds"] = "Armory", ["footman's armory"] = "Armory", ["crusader's armory"] = "Armory", ["hall of champions"] = "Armory",
+    ["chapel gardens"] = "Cathedral", ["crusader's chapel"] = "Cathedral",
+  },
+  ["dire maul"] = {
+    ["warpwood quarter"] = "East", ["the shrine of eldretharr"] = "East", ["the hidden reach"] = "East", ["the conservatory"] = "East",
+    ["capital gardens"] = "West", ["court of the highborne"] = "West", ["prison of immol'thar"] = "West",
+    ["gordok commons"] = "North", ["halls of destruction"] = "North", ["gordok's seat"] = "North",
+  },
+}
+local MAP_WING = {
+  [302] = "Graveyard", [303] = "Library", [304] = "Armory", [305] = "Cathedral",
+  [235] = "North", [236] = "West", [237] = "West", [238] = "West", [239] = "East", [240] = "East",
+}
+B.lastWing = {}
+function B.WingHere(instance, entry)
+  entry = entry or B.Entry(instance)
+  if not (entry and entry.wings) then return nil end
+  local k = bareKey((B.Split(instance)))
+  local subs
+  for key, t in pairs(SUBZONE_WING) do local bk = bareKey(key) if k:sub(1, #bk) == bk then subs = t end end
+  if not subs then return nil end
+  local name
+  local okM, mapID = pcall(function() return C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") end)
+  if okM and mapID then name = MAP_WING[mapID] end
+  if not name then
+    local sub = ns.S and ns.S(GetSubZoneText) or (GetSubZoneText and GetSubZoneText())
+    if type(sub) == "string" then name = subs[norm(sub)] end
+  end
+  local id = B.curInstID or k
+  if name then B.lastWing = { id = id, name = name } end
+  if not name and B.lastWing.id == id then name = B.lastWing.name end
+  if not name then return nil end
+  for i, w in ipairs(entry.wings) do if w.name == name then return i end end
+end
+
 local function wingHint(instance)
   local k = norm(instance)
   local entry = B.Entry(instance)
@@ -269,6 +317,8 @@ function B:For(instance, killed, here)
     base = ej
   elseif entry and entry.wings then
     local wi = wingHint(instance)
+    -- (1.4.80) where you stand decides in your own run (the feed's names still come from the kills)
+    if not wi and mine then wi = B.WingHere(instance, entry) end
     if not wi then
       -- the wing whose bosses you've killed
       for i, w in ipairs(entry.wings) do
