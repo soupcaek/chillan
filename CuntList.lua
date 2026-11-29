@@ -374,16 +374,14 @@ if Menu and Menu.ModifyMenu then
     "MENU_UNIT_ENEMY_PLAYER", "MENU_UNIT_OTHERPLAYER", "MENU_UNIT_GUILD", "MENU_UNIT_ARENAENEMY",
     "MENU_UNIT_COMMUNITIES_GUILD_MEMBER", "MENU_UNIT_COMMUNITIES_MEMBER", "MENU_UNIT_COMMUNITIES_WOW_MEMBER" }) do
     pcall(Menu.ModifyMenu, tag, function(owner, root, ctx)
+      -- (1.4.80) nothing in instances: the game hides frame positions there, and an addon's entry in its
+      -- menu made the menu fail to open ("secret number value … tainted by Chillan"). /chill cunt <name> works there.
+      if IsInInstance and IsInInstance() then return end
       if type(ctx) == "table" and ctx.unit and ns.S(UnitIsPlayer, ctx.unit) == false then return end   -- NPCs: no
       if type(ctx) == "table" and ctx.unit and ns.S(UnitIsUnit, ctx.unit, "player") then return end   -- yourself: no
       local name = menuName(ctx)
-      -- (1.4.78) in dungeons the game hides other players' names from addons: the button stays,
-      -- and asks for the name instead
-      if not name then
-        root:CreateDivider()
-        root:CreateButton("|cffF2777AAdd to the Cunt List|r", function() CL:AskAddByName() end)
-        return
-      end
+      -- a name the game hides: no entry (that's the instance case, see above)
+      if not name then return end
       if keyOf(name) == keyOf(me or UnitName("player")) then return end
       local listed = CL:Get(name)
       root:CreateDivider()
