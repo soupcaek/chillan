@@ -163,7 +163,12 @@ local function makeRow(f, i)
   r.x:HookScript("OnLeave", function() if not r:IsMouseOver() then r:GetScript("OnLeave")(r) end end)
   r:SetScript("OnClick", function(self, btn)
     if not self.pid then return end
-    if btn == "RightButton" then W:Toggle(self.pid) return end
+    -- (1.4.82) right-click: their player page (the × takes them off the list)
+    if btn == "RightButton" then
+      ns.Overlays:HideProfile()
+      if ns.Window and ns.Window.OpenPlayer then ns.Window:OpenPlayer(self.pid) end
+      return
+    end
     local p = ns:GetPerson(self.pid)
     if p then ns.Whisper((p.live and p.live.char) or p.main) end
   end)

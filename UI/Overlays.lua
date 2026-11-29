@@ -653,7 +653,7 @@ end
 -- Profilkort (hover) – bruker det lille personkortet (UI/PersonCard.lua)
 ---------------------------------------------------------------------------
 function O:ShowProfile(anchor, pid)
-  ns.PersonCard:Show(anchor, pid)
+  ns.PersonCard:Show(anchor, pid, "watch")
 end
 
 function O:HideProfile()

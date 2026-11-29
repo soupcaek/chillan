@@ -1,0 +1,67 @@
+# 1.4.82: the gang admin removes a player; they have to type the code again; nodes gathered
+exec(open("sim.py").read().split("A = client(")[0])
+A = client("Grimtusk", "WARRIOR", "Orc", 60, "Barrens")
+B = client("Kenny Bolt", "ROGUE", "Undead", 60, "Barrens")
+S = client("Simon", "MAGE", "Undead", 60, "Barrens")
+cl = [A, B, S]
+full = {id(A): "Grimtusk-ClassicBetaPvP", id(B): "Kenny Bolt-ClassicBetaPvP", id(S): "Simon-ClassicBetaPvP"}
+online = {id(A): True, id(B): True, id(S): True}
+def route():
+    outs = [(c, list(c[1].OUTBOX.values())) for c in cl]
+    for c in cl: c[1].OUTBOX = c[0].table_from([])
+    for src, out in outs:
+        if not online[id(src)]: continue
+        for m in out:
+            for dst in cl:
+                if dst is src or not online[id(dst)]: continue
+                if m[3] == "WHISPER" and m[4] != full[id(dst)]: continue
+                dst[1].FIRE("CHAT_MSG_ADDON", m[1], m[2], m[3], full[id(src)], m[4])
+def run(sec):
+    for i in range(int(sec / 2)):
+        for c in cl: c[1].ADVANCE(2)
+        route()
+for c in cl: c[2].SetCode(c[2], "CHILL-TEST")
+run(20)
+def errors(c, label):
+    errs = list(c[1].ERRORS.values())
+    if errs: print("ERRORS", label, errs)
+fails = []
+def check(label, ok):
+    print(("ok  " if ok else "FAIL") + " " + label)
+    if not ok: fails.append(label)
+pidA, pidB, pidS = A[2].pid, B[2].pid, S[2].pid
+check("everyone knows Simon", A[2].db.people[pidS] is not None and B[2].db.people[pidS] is not None)
+A[2].Ideas.ClaimAdmin(A[2].Ideas); run(6)
+check("B knows A is admin", B[2].Ideas.Admin(B[2].Ideas) == pidA)
+# Kenny (not admin) can't remove
+B[2].Gang.Remove(B[2].Gang, pidS); run(6)
+check("not admin: nothing happens", A[2].db.people[pidS] is not None and S[2].db.code == "CHILL-TEST")
+# Simon offline, the admin removes him
+online[id(S)] = False
+A[2].Gang.Remove(A[2].Gang, pidS); run(6)
+check("A: Simon gone from the list", A[2].db.people[pidS] is None)
+check("B: Simon gone from the list", B[2].db.people[pidS] is None)
+check("old lines still find him", A[2].GetPerson(A[2], pidS) is not None)
+# Simon logs on with the old code: his messages are dropped, he's told and loses the code
+online[id(S)] = True
+S[2].Data.Hello(S[2].Data); run(30)
+check("Simon told: code forgotten (" + str(S[2].db.code) + ")", S[2].db.code is None)
+check("B still without Simon", B[2].db.people[pidS] is None)
+# he types the code again: back for everyone
+S[2].SetCode(S[2], "CHILL-TEST"); run(20)
+check("A: Simon back", A[2].db.people[pidS] is not None)
+check("B: Simon back", B[2].db.people[pidS] is not None)
+check("removal lifted", not A[2].Gang.IsRemoved(A[2].Gang, pidS))
+# nodes gathered: two Mining casts count as two nodes
+L = A[0]
+L.execute("""
+local P = ADDON_NS.Pulse
+P.Mode = function() return "world" end
+P.IsGatherSpell = function() return true end
+FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575)
+FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575)
+""")
+check("2 nodes", L.eval("ADDON_NS.Pulse.sess.gather.nodes") == 2)
+for c, l in ((A, "A"), (B, "B"), (S, "S")): errors(c, l)
+print("FAILS:", fails) if fails else print("OK gang remove")
+assert not fails

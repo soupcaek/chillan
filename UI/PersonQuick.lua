@@ -227,11 +227,16 @@ function UI.PersonQuick(parent, opts)
         self:SetPoint("TOP", row, "BOTTOM", 0, 1)
       end
     else
-      -- keep inside the window
-      local top, b = row:GetTop(), opts.bounds and opts.bounds:GetBottom()
-      if top and b and (top - self:GetHeight()) < b then
+      -- (1.4.82) keep inside the page: level with the row, moved up just enough to fit at the
+      -- bottom, but never above the page's top (it used to grow up behind the window's header)
+      local top, h = row:GetTop(), self:GetHeight() or 0
+      local bb, bt = opts.bounds and opts.bounds:GetBottom(), opts.bounds and opts.bounds:GetTop()
+      if top and bb and bt then
+        local y = 0
+        if top - h < bb + 4 then y = (bb + 4) - (top - h) end
+        if top + y > bt - 4 then y = (bt - 4) - top end
         self:ClearAllPoints()
-        self:SetPoint("BOTTOMLEFT", row, "BOTTOMRIGHT", 8, 0)
+        self:SetPoint("TOPLEFT", row, "TOPRIGHT", 8, y)
       end
     end
     self:Mark(row, true)

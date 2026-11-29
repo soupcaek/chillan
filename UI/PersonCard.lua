@@ -106,6 +106,10 @@ function PC:Create()
   f.gear:SetWordWrap(true)
   f.hint = UI.Text(f, 11, nil, C.dim)
   f.hint:SetText("Shift-click the name to pin")
+  -- (1.4.82) the short line from the Pulse box to the card
+  f.stem = f:CreateTexture(nil, "OVERLAY")
+  f.stem:SetSize(10, 2)
+  f.stem:Hide()
 
   f.buttons = {
     actionButton(f, "Whisper", "Chat", function() local p = ns:GetPerson(PC.pid) if p then ns.Whisper(target(p)) end end),
@@ -175,6 +179,11 @@ function PC:Fill(pid)
 
   local cmp = (not isMe) and ns.Gear and ns.Gear:Compare(p)
   local gear
+  -- (1.4.82) the same rows for you: your item level
+  if isMe then
+    local s3 = ns.PersonS3 and ns:PersonS3(p)
+    if s3 and s3.ilvl then gear = "ilvl " .. tostring(s3.ilvl) end
+  end
   if cmp and cmp.avg then
     gear = "ilvl " .. string.format("%.0f", cmp.avg)
     if cmp.worse > 0 then gear = gear .. " · " .. ns.Colorize(cmp.worse .. " worse", C.red) end
@@ -212,6 +221,9 @@ function PC:Fill(pid)
     f.buttons[2]:SetAlpha((isMe or not online) and 0.35 or 1)
     f.buttons[4]:SetAlpha((isMe or not canWp) and 0.35 or 1)
   else
+    -- (1.4.82) what a click does where you hover (Shift watches; Ctrl pins the card)
+    if self.ctx == "watch" then f.hint:SetText("Click: whisper · Right-click: player page")
+    else f.hint:SetText("Click: player page · Shift-click: watch / unwatch") end
     place(f.hint, y)
     y = y - 16
   end
@@ -231,13 +243,56 @@ local function atCursor(f)
   f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / s + 18, y / s + 12)
 end
 
--- Hover: vis kortet ved musa (mode "cursor") eller til høyre for en rad
+-- (1.4.82) the Pulse box a hovered row sits in (the feed or the bar with Watching), if any
+local function pulseBox(anchor)
+  local ew = ns.EventWindow and ns.EventWindow.frame
+  local mb = ns.Overlays and ns.Overlays.minibar
+  local x = anchor
+  while x do
+    if x == ew or x == mb then return x end
+    x = x.GetParent and x:GetParent()
+  end
+end
+
+-- (1.4.82) the card grows out of the Pulse box: on its outer edge, level with the row, on the side of the
+-- screen with room, with a short line from the box to the card
+local function besidePulse(f, anchor, box)
+  local fs = f:GetEffectiveScale()
+  local bs, as = box:GetEffectiveScale(), anchor:GetEffectiveScale()
+  local left, right = (box:GetLeft() or 0) * bs / fs, (box:GetRight() or 0) * bs / fs
+  local top, bottom = (anchor:GetTop() or 0) * as / fs, (anchor:GetBottom() or 0) * as / fs
+  local screenW = UIParent:GetWidth() * UIParent:GetEffectiveScale() / fs
+  local w, h = f:GetWidth(), f:GetHeight()
+  local toLeft = right + 10 + w > screenW - 4
+  local x = toLeft and (left - 10 - w) or (right + 10)
+  local y = top
+  if y - h < 4 then y = h + 4 end
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+  local mid = math.min(h - 6, math.max(6, (y - top) + (top - bottom) / 2))
+  f.stem:ClearAllPoints()
+  if toLeft then f.stem:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, -mid) else f.stem:SetPoint("TOPRIGHT", f, "TOPLEFT", 0, -mid) end
+  local cls = nil
+  local p = ns:GetPerson(PC.pid)
+  local c = p and ns:PersonChar(p)
+  if c and c.class and ns.ClassHex then cls = ns.ClassHex(c.class) end
+  UI.Track(f.stem):SetColorTexture(hex(cls or C.accent))
+  f.stem:Show()
+end
+
+-- Hover: vis kortet ved musa (mode "cursor") eller til høyre for en rad;
+-- (1.4.82) inside Pulse (a feed name or a row in Watching) it grows out of the Pulse box
 function PC:Show(anchor, pid, mode)
   if self.pinned then return end
+  local box = anchor and pulseBox(anchor)
+  self.ctx = (mode == "watch") and "watch" or "feed"
   if not self:Fill(pid) then return end
   local f = self.frame
   f:SetFrameStrata("TOOLTIP")
-  if mode == "cursor" or not anchor then
+  f.stem:Hide()
+  if box then
+    besidePulse(f, anchor, box)
+  elseif mode == "cursor" or not anchor then
     atCursor(f)
   else
     f:ClearAllPoints()
@@ -257,6 +312,7 @@ function PC:Pin(pid)
   self:SetPinned(true)
   self:Fill(pid)
   local f = self.frame
+  f.stem:Hide()
   atCursor(f)
   f:SetFrameStrata("DIALOG")
   f:Show()

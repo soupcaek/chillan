@@ -25,6 +25,10 @@ ns:RegisterTab("player", "Player", "Friends", function(tab)
   -- mute: no popups or sounds from this friend (feed still shows everything)
   local mute = UI.Button(tab, 70, 26, "Mute", "ghost")
   mute:SetPoint("RIGHT", compare, "LEFT", -6, 0)
+  -- (1.4.82) the gang admin can remove a player (a second click within 5 s does it)
+  local remove = UI.Button(tab, 130, 26, "Remove from gang", "ghost")
+  remove:SetPoint("RIGHT", mute, "LEFT", -6, 0)
+  remove.tooltip = "Hides them from the gang for everyone. Their Chillan forgets the gang code, so they have to type it again to come back. Old feed lines and records stay."
 
   local avatar = UI.Avatar(tab, 44)
   avatar:SetPoint("TOPLEFT", back, "BOTTOMLEFT", 0, -12)
@@ -116,6 +120,22 @@ ns:RegisterTab("player", "Player", "Friends", function(tab)
     mute:SetShown(not me)
     mute:SetLabel(ns:IsMuted(pid) and "Unmute" or "Mute")
     mute:SetScript("OnClick", function() ns:SetMuted(pid, not ns:IsMuted(pid)) tab:Refresh() end)
+    local canRemove = not me and ns.Gang and ns.Gang:IsAdmin() and not ns.Gang:IsRemoved(pid)
+    remove:SetShown(canRemove and true or false)
+    if remove.armPid ~= pid then remove.armPid, remove.armAt = nil, nil remove:SetLabel("Remove from gang") end
+    remove:SetScript("OnClick", function()
+      if remove.armPid == pid and remove.armAt and GetTime() - remove.armAt < 5 then
+        remove.armPid, remove.armAt = nil, nil
+        remove:SetLabel("Remove from gang")
+        if ns.Gang:Remove(pid) then ns.Window:Select(ns.Window.returnTo or "friends") end
+        return
+      end
+      remove.armPid, remove.armAt = pid, GetTime()
+      remove:SetLabel("Sure? Click again")
+      C_Timer.After(5.1, function()
+        if remove.armAt and GetTime() - remove.armAt >= 5 then remove.armPid, remove.armAt = nil, nil remove:SetLabel("Remove from gang") end
+      end)
+    end)
 
     -- tiles
     local pct = ns.Pct(s3.xp, s3.xpMax)

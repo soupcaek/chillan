@@ -596,6 +596,8 @@ local function onAddonMessage(prefix, text, channel, sender, isBN)
   else
     r.chan = ns.Now()
   end
+  -- (1.4.82) a player the admin removed: dropped (and told), until they type the code again
+  if r.pid and ns.Gang and ns.Gang:Drop(r.pid, msgType, sender) then return end
   local fields = {}
   for i = 4, #f do fields[#fields + 1] = f[i] end
   local h = Comm.handlers[msgType]

@@ -17,6 +17,7 @@ local methods = {}
 function methods:CreateTexture() return newObj("Texture", self) end
 function methods:CreateFontString() return newObj("FontString", self) end
 function methods:CreateLine() return newObj("Line", self) end
+function methods:GetParent() return self._parent end
 function methods:GetVerticalScroll() return 0 end
 function methods:GetBottom() return 300 end
 function UnitXP() return 12000 end

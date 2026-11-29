@@ -855,6 +855,7 @@ function ns:SetCode(code)
   code = ns.Clean(code or "", 24):upper()
   if code == "" then return false end
   ns.db.code = code
+  ns.db.codeAt = ns.Now()   -- (1.4.82) a removal from before this doesn't count
   ns.codeHash = ns.Hash(code)
   ns:Fire("CODE_CHANGED")
   ns:MarkDirty()
@@ -869,6 +870,12 @@ end
 function ns:GetPerson(pid, create)
   if not pid then return nil end
   local p = ns.db.people[pid]
+  -- (1.4.82) a removed player: still found for old feed lines and records, never made again
+  if not p and ns.db.gone and ns.db.gone[pid] then
+    p = ns.db.gone[pid]
+    p.pid = pid
+    return p
+  end
   if not p and create then
     p = { chars = {}, stats = {}, live = {}, profs = {}, recipes = {} }
     ns.db.people[pid] = p

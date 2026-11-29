@@ -442,7 +442,7 @@ function R.Session(sum, previous)
     local hours = online / 3600
     moments[#moments + 1] = { "Up", "+" .. ns.Num(topN) .. " " .. topFac .. (hours >= 0.1 and (" (" .. ns.Num(math.floor(topN / hours)) .. "/h)") or ""), C.green }
   end
-  if (g.n or 0) > 0 then moments[#moments + 1] = { "Star", "Gathered " .. ns.Plural(g.n, "item") .. ((g.value or 0) > 0 and (", worth about " .. money(g.value)) or "") } end
+  if (g.nodes or 0) > 0 or (g.n or 0) > 0 then moments[#moments + 1] = { "Star", "Gathered " .. ((g.nodes or 0) > 0 and ns.Plural(g.nodes, "node") or ns.Plural(g.n, "item")) .. ((g.value or 0) > 0 and (", worth about " .. money(g.value)) or "") } end
   if hk > 0 then moments[#moments + 1] = { "Target", ns.Plural(hk, "honorable kill") .. ((honor > 0) and (" · " .. ns.Num(honor) .. " honor") or "") } end
   if (sum.deaths or 0) > 0 then moments[#moments + 1] = { "Skull", ns.Plural(sum.deaths, "death"), C.red } end
   while #moments > 4 do table.remove(moments) end

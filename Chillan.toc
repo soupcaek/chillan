@@ -36,6 +36,7 @@ Extras.lua
 Pulse.lua
 BGObjectives.lua
 Ideas.lua
+Gang.lua
 Badges.lua
 Gear.lua
 Briefing.lua

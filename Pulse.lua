@@ -258,7 +258,16 @@ function P.IsGatherSpell(id)
   return type(n) == "string" and not ns.isSecret(n) and gatherNames[n] == true
 end
 ns:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
-  if unit == "player" and P.IsGatherSpell(spellID) then gatherUntil = GetTime() + 8 end
+  if unit == "player" and P.IsGatherSpell(spellID) then
+    gatherUntil = GetTime() + 8
+    -- (1.4.82) nodes, not items: one Mining / Herb Gathering / Skinning that worked is one node
+    if P:Mode() == "world" then
+      local g = P.sess.gather or { n = 0, value = 0 }
+      P.sess.gather = g
+      g.nodes = (g.nodes or 0) + 1
+      ns:Fire("PULSE")
+    end
+  end
 end)
 -- the loot window from a node stays open while you take the items; keep the window open with it
 ns:On("LOOT_OPENED", function() if GetTime() < gatherUntil then gatherUntil = GetTime() + 8 end end)
