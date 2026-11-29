@@ -703,7 +703,7 @@ function W:BuildSell(p)
   s.why = UI.Text(b, 11, nil, C.dim)
   s.why:SetPoint("LEFT", s.price, "RIGHT", 10, 0)
   s.whyTip = UI.InfoTip(b, s.why, "Price each",
-    "Starts 1c under the cheapest listing that isn't yours. With nothing listed it uses the gang price, and it never goes under what a vendor pays (after the auction house's 5 % cut). Type 1g 20s 5c; a plain number counts as silver.")
+    "Starts 1c under the cheapest listing that isn't yours. With nothing listed it uses the gang price, and it never goes under what a vendor pays (after the auction house's 5 % cut). Type 1g 20s 5c; a plain number counts as silver. A price under a third of the cheapest turns red and Post asks \"Sure?\" first, in case of a typo.")
   label("Quantity", -88)
   s.qty = edit(b, 64, "", function(e) e:ClearFocus() end)
   s.qty:SetPoint("TOPLEFT", 86, -82)
@@ -798,16 +798,27 @@ function W:BuildQueue()
   return up, vend, vendTotal, loading
 end
 
+-- where an item sits in Up Next (nil when it isn't there)
+local function placeOf(up, key)
+  for i, x in ipairs(up or {}) do if x.key == key then return i end end
+end
+-- (dev) after Post, Skip or an item leaving your bags: carry on from that spot in the list, not from the top
+function W:MoveOnFrom(key)
+  self.nextAt = { key = key, idx = placeOf(self.sellQueue, key) }
+end
+
 function W:DrawSell()
   local s = self.sell
   if not s then return end
   if self.bagsDirty or not self.sellQueue then
     self.bagsDirty = false
+    local oldIdx = s.cur and placeOf(self.sellQueue, s.cur.key)
     self.sellQueue, self.vendQueue, self.vendTotal = self:BuildQueue()
     if s.cur then
       local still
       for _, e in ipairs(self.sellQueue) do if e.key == s.cur.key then still = e end end
       for _, e in ipairs(self.vendQueue) do if e.key == s.cur.key then still = e end end
+      if not still then self.nextAt = { key = s.cur.key, idx = oldIdx } end
       s.cur = still
     end
   end
@@ -817,6 +828,21 @@ function W:DrawSell()
   if not s.cur then
     local justPosted = self.justPosted
     if justPosted and ns.Now() - justPosted.at > 5 then justPosted = nil self.justPosted = nil end
+    local function gone(e) return justPosted and justPosted.key == e.key and justPosted.left <= 0 end
+    -- the item that now has the spot of the one you posted or skipped (or the one after it, while
+    -- your bags still show the posted one); past the end of the list it starts again from the top
+    local from = self.nextAt
+    self.nextAt = nil
+    if from and from.idx then
+      local i = from.idx
+      if placeOf(up, from.key) == i then i = i + 1 end
+      local e = up[i]
+      if e and gone(e) then e = up[i + 1] end
+      if e and e.key ~= from.key then self:SelectSell(e, true) end
+    end
+  end
+  if not s.cur then
+    local justPosted = self.justPosted
     for _, e in ipairs(up) do
       if not (justPosted and justPosted.key == e.key and justPosted.left <= 0) then
         self:SelectSell(e, true)
@@ -880,7 +906,7 @@ end
 function W:SelectSell(e, quiet)
   local s = self.sell
   s.cur = e
-  s.userPrice, s.userQty = nil, nil
+  s.userPrice, s.userQty, s.armed = nil, nil, nil
   s.qty:SetText(tostring(e.count))
   s.price:SetText("")
   AH.Ask(self:SellReq(e), function()
@@ -898,6 +924,7 @@ function W:SuggestFor(e)
   s.suggested = price
   s.price:SetText(moneyText(price))
   s.why:SetText(why or "")
+  s.whyText = why
   s.whyTip:ClearAllPoints()
   s.whyTip:SetPoint("LEFT", s.why, "LEFT", math.ceil(s.why:GetStringWidth()) + 6, 0)
 end
@@ -928,8 +955,27 @@ function W:PaintSellTotals()
   -- (dev5) only a post in flight or no price turns Post off. "The auction house is busy" used to as
   -- well, and nothing repainted the button when it got ready again: it looked fine but did nothing
   s.postBtn:SetEnabled(price > 0 and not AH.PostWaiting())
-  s.postBtn:SetLabel(AH.PostWaiting() and "Posting …" or "Post")
-  s.get:SetTextColor(hex(price < AH.Floor(e.itemID) and C.red or C.green))
+  -- (dev2) a likely typo: under a third of the cheapest listing (or of the gang price with nothing listed)
+  local ref = W.TypoRef(e)
+  s.typo = ref and price > 0 and price < ref / 3 and ref or nil
+  local armed = s.armed and s.armed.key == e.key and s.armed.price == price and ns.Now() - s.armed.at < 6
+  if not armed then s.armed = nil end
+  s.postBtn:SetLabel(AH.PostWaiting() and "Posting …" or (armed and "Sure?") or "Post")
+  if s.typo then
+    s.why:SetText(ns.Colorize("far under " .. coins(ref), C.amber))
+    s.whyTip:ClearAllPoints()
+    s.whyTip:SetPoint("LEFT", s.why, "LEFT", math.ceil(s.why:GetStringWidth()) + 6, 0)
+  elseif s.typoShown then
+    s.why:SetText(s.whyText or "")
+  end
+  s.typoShown = s.typo and true or nil
+  s.get:SetTextColor(hex((price < AH.Floor(e.itemID) or s.typo) and C.red or C.green))
+end
+
+-- what a price is checked against for typos: the cheapest listing that isn't yours, yours, or the gang price
+function W.TypoRef(e)
+  local other, own = AH.Cheapest(e.key)
+  return other or own or AH.GangPrice(e.itemID)
 end
 
 function W:DoPost()
@@ -942,19 +988,39 @@ function W:DoPost()
     C_Timer.After(1.2, function() if W.sell then W:PaintSellTotals() end end)
     return
   end
+  -- (dev2) a likely typo: the first click only asks "Sure?", a second click within a few seconds posts
+  if s.typo and not s.armed then
+    s.armed = { key = e.key, price = price, at = ns.Now() }
+    self:PaintSellTotals()
+    C_Timer.After(6.1, function() if W.sell then W:PaintSellTotals() end end)
+    return
+  end
+  s.armed = nil
+  local whole = qty >= e.count
   local done = AH.Post(e, qty, price, dur, function(good)
     if good then
       local c = AH.Listing(e.key)
       if c then c.at = 0 end
       W.justPosted = { key = e.key, left = e.count - qty, at = ns.Now() }
-      -- the rest of a stack stays selected; a whole stack moves on to the next item
-      if qty < e.count then e.count = e.count - qty else s.cur = nil end
+      -- the rest of a stack stays selected; a whole stack moves on to the next item below it
+      if qty < e.count then e.count = e.count - qty
+      elseif s.cur and s.cur.key == e.key then W:MoveOnFrom(e.key) s.cur = nil end
       W.bagsDirty = true
     end
     W:DrawSell()
   end)
   if not done then ns.Print("Market: can't post yet – " .. (AH.WhyNot() or "the item isn't in your bags any more") .. ".") end
+  -- (dev2) the next item's price, asked while this post goes through: it waits its turn behind the
+  -- post, so it's ready when the panel moves on and never stands in the way of a click
+  if done and whole then self:Prefetch(e.key) end
   self:PaintSellTotals()
+end
+
+function W:Prefetch(key)
+  local up = self.sellQueue or {}
+  local i = placeOf(up, key)
+  local nxt = i and up[i + 1] or up[1]
+  if nxt and nxt.key ~= key then AH.Ask(self:SellReq(nxt)) end
 end
 
 function W:SkipCurrent()
@@ -963,6 +1029,7 @@ function W:SkipCurrent()
   self.skipped = self.skipped or {}
   self.skipN = (self.skipN or 0) + 1
   self.skipped[s.cur.key] = self.skipN
+  self:MoveOnFrom(s.cur.key)
   self.bagsDirty = true
   s.cur = nil
   self:DrawSell()
