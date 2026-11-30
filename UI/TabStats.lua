@@ -134,7 +134,8 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
   graphEmpty:SetWidth(320)
   graphEmpty:SetJustifyH("CENTER")
   graphEmpty:SetText("Fills in as you level")
-  for i = 1, 8 do
+  -- (1.4.82) room for the whole gang: up to 12 lines, six names per legend row
+  for i = 1, 12 do
     local lg = UI.Text(graphPage, 11, "semi", C.text)
     legend[i] = lg
   end
@@ -221,7 +222,7 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       -- bruk karakteren med høyest level
       for _, ch in pairs(p.chars) do if (ch.level or 0) > ((c and c.level) or 0) then c = ch end end
       local pts = (c and c.hist) and cleanPoints(c.hist) or {}
-      if #pts >= 2 and #series < 8 then
+      if #pts >= 2 and #series < 12 then
         local k = classCount[c.class or "?"] or 0
         classCount[c.class or "?"] = k + 1
         local r, g, b = ns.ClassColor(c.class)
@@ -298,7 +299,7 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       s.dot = d
       local lg = legend[si]
       lg:ClearAllPoints()
-      local col, row = (si - 1) % 4, math.floor((si - 1) / 4)
+      local col, row = (si - 1) % 6, math.floor((si - 1) / 6)
       lg:SetPoint("BOTTOMLEFT", graphPage, "BOTTOMLEFT", col * 112, 20 - row * 18)
       local hx = string.format("%02X%02X%02X", math.floor(s.r * 255), math.floor(s.g * 255), math.floor(s.b * 255))
       lg:SetText(ns.Colorize("— " .. (ns:PersonAlias(s.p) or ns:PersonFirst(s.p)) .. "  " .. tostring(s.nowL or s.pts[#s.pts].l), hx))
