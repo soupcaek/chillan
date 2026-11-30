@@ -367,6 +367,177 @@ ns:On("PLAYER_DEAD", function()
   countDeath(ns.S(UnitName, "player") or "you")
 end)
 
+-- (1.4.82) a boss is down, from whichever sign came first: the encounter ending, an "X dies" line,
+-- a unit death or party kill with the creature's ID, or the dead boss on your target or a nameplate.
+-- Each boss counts once per run; a later, better time (the encounter's pull to kill) replaces a rough one.
+local ENC_ALSO = { [3063] = { "Gyth" } }   -- Rend's encounter: Gyth went down in it too
+X.engagedAt = {}
+X.combatAt = nil
+function X:BossDown(name, secs, how, fightDeaths)
+  if not run or type(name) ~= "string" or name == "" then return false end
+  local had = run.killed[name]
+  if had then
+    -- already counted: keep the encounter's own time when it comes after a rougher one
+    if how == "encounter" and secs and (had == true or run.killHow and run.killHow[name] ~= "encounter") then
+      run.killed[name] = secs
+      run.killHow = run.killHow or {}
+      run.killHow[name] = how
+      ns:Fire("PULSE")
+    end
+    return false
+  end
+  if not secs then
+    local from = X.engagedAt[name] or run.pullAt or X.combatAt
+    if from then secs = math.max(1, math.floor(GetTime() - from + 0.5)) end
+  end
+  run.bosses = run.bosses + 1
+  run.lastBoss = name
+  run.killed[name] = secs or true
+  run.killHow = run.killHow or {}
+  run.killHow[name] = how
+  run.tries = run.tries or {}
+  local tries = (run.tries[name] or 0) + 1
+  fightDeaths = fightDeaths or run.fightDeaths or 0
+  ns.Bosses:Learn(run.name, name)
+  -- the line for the gang, after the fight (addon messages are blocked during a boss fight)
+  local poster, gangN = iPost()
+  if poster then
+    local others = {}
+    for _, pid in ipairs(gangInGroup()) do if pid ~= ns.pid then others[#others + 1] = pid end end
+    local r = run
+    C_Timer.After(3, function()
+      local t = r.killed[name]
+      ns.Tracker:Event("BOSS", r.name or "", name, type(t) == "number" and t or 0,
+        fightDeaths .. ":" .. tries .. ":" .. gangN .. ":" .. table.concat(others, ","))
+    end)
+  end
+  -- last boss down: the run card
+  local n, total = ns.Bosses:Count(run.name, run.killed)
+  if total and n >= total and not run.cardShown then
+    run.cardShown = true
+    run.endAt = ns.Now()
+    local sum = X:RunSummary(run)
+    run.endAt = nil
+    C_Timer.After(2, function() if sum then ns:Fire("RUN_CARD", sum) end end)
+    -- (1.4.3) the end-of-run line right away, not when you leave
+    local r = run
+    C_Timer.After(5, function()
+      if r.posted then return end
+      r.posted = true
+      local dur = math.floor(ns.Now() - r.start)
+      local members = gangInGroup()
+      table.sort(members)
+      if members[1] ~= ns.pid then return end
+      if r.raid then
+        ns.Tracker:Event("RAID", r.name, dur, r.wipes or 0, r.bosses .. "/" .. (total or "?") .. "|" .. #members)
+      else
+        ns.Tracker:Event("DUNGEON", ns.Bosses:RunName(r.name, r.killed), dur, r.deaths, r.bosses .. "|" .. table.concat(members, ","))
+      end
+    end)
+  end
+  ns:Fire("PULSE")
+  return true
+end
+
+-- the creature ID in a unit's id ("Creature-0-…-9816-…"), when the game shows it
+local function npcOf(guid)
+  if type(guid) ~= "string" or ns.isSecret(guid) then return nil end
+  local kind, id = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
+  if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
+end
+X.NpcOf = npcOf
+local function bossOfUnit(unit)
+  local ok, guid = pcall(UnitGUID, unit)
+  local npc = ok and npcOf(guid)
+  return npc and ns.BOSS_NPC and ns.BOSS_NPC[npc]
+end
+-- a boss's name from a line or event: only bosses we know
+local BOSS_NAMES
+local function isBossName(name)
+  if type(name) ~= "string" or ns.isSecret(name) then return false end
+  if not BOSS_NAMES then
+    BOSS_NAMES = {}
+    for _, n in pairs(ns.BOSS_NPC or {}) do BOSS_NAMES[n] = true end
+  end
+  return BOSS_NAMES[name] == true
+end
+-- a boss that's dead now on a unit: counts only when it was fought just now (not an old corpse
+-- from earlier in the same lockout)
+local function checkDead(u, dyingNow)
+  local name = bossOfUnit(u)
+  if not name or run.killed[name] then return end
+  -- seen in this fight, or (a hidden party kill just now) something died this very moment in combat
+  local fresh = X.engagedAt[name] or (dyingNow and X.combatAt)
+  if not fresh then return end
+  local okD, dead = pcall(UnitIsDead, u)
+  if okD and dead == true then X:BossDown(name, nil, "seen") end
+end
+-- look at the target, mouseover, boss frames and nameplates for a boss that's dead now
+local SCAN = { "target", "mouseover", "focus", "boss1", "boss2", "boss3", "boss4", "boss5" }
+for i = 1, 40 do SCAN[#SCAN + 1] = "nameplate" .. i end
+function X.ScanDead(dyingNow)
+  if not run then return end
+  for _, u in ipairs(SCAN) do pcall(checkDead, u, dyingNow) end
+end
+-- a boss in the fight: the time it took is from here
+local function noteEngaged(unit)
+  if not run then return end
+  local name = bossOfUnit(unit)
+  if not name or X.engagedAt[name] then return end
+  -- (a corpse isn't being fought)
+  local okD, dead = pcall(UnitIsDead, unit)
+  if okD and dead == true then return end
+  local ok, inCombat = pcall(UnitAffectingCombat, unit)
+  if ok and inCombat == true then X.engagedAt[name] = GetTime() end
+end
+for _, ev in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "UNIT_TARGET" }) do
+  ns:On(ev, function(unit)
+    if ev == "PLAYER_TARGET_CHANGED" then unit = "target" elseif ev == "UPDATE_MOUSEOVER_UNIT" then unit = "mouseover" end
+    if type(unit) == "string" and not ns.isSecret(unit) then
+      if ev == "UNIT_TARGET" then unit = unit .. "target" end
+      pcall(noteEngaged, unit)
+      if run and ev ~= "UNIT_TARGET" then pcall(checkDead, unit) end
+    end
+  end)
+end
+ns:On("PLAYER_REGEN_DISABLED", function()
+  X.combatAt = GetTime()
+  -- the bosses in this fight from the start (their nameplates were up before it began)
+  C_Timer.After(0.5, function() if run then for _, u in ipairs(SCAN) do pcall(noteEngaged, u) end end end)
+end)
+ns:On("PLAYER_REGEN_ENABLED", function()
+  pcall(X.ScanDead)
+  C_Timer.After(1, function() pcall(X.ScanDead) X.combatAt = nil X.engagedAt = {} end)
+end)
+-- a unit died / a party member killed something: by its creature ID, or (hidden) by what's dead around you
+ns:On("UNIT_DIED", function(guid)
+  local npc = npcOf(guid)
+  local name = npc and ns.BOSS_NPC and ns.BOSS_NPC[npc]
+  if name then X:BossDown(name, nil, "died") end
+end)
+ns:On("PARTY_KILL", function(_, guid)
+  local npc = npcOf(guid)
+  local name = npc and ns.BOSS_NPC and ns.BOSS_NPC[npc]
+  if name then X:BossDown(name, nil, "party") return end
+  C_Timer.After(0.3, function() pcall(X.ScanDead, true) end)
+end)
+-- "Gyth dies." / "You have slain Solakar Flamewreath!" / "Goraluk Anvilcrack is slain by Kenny!"
+local deathPats
+ns:On("CHAT_MSG_COMBAT_HOSTILE_DEATH", function(text)
+  if not run or type(text) ~= "string" or ns.isSecret(text) then return end
+  if not deathPats then
+    deathPats = {}
+    for _, g in ipairs({ UNITDIESOTHER or "%s dies.", SELFKILLOTHER or "You have slain %s!", PARTYKILLOTHER or "%s is slain by %s!" }) do
+      local p = g:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)")
+      deathPats[#deathPats + 1] = "^" .. p .. "$"
+    end
+  end
+  for _, p in ipairs(deathPats) do
+    local who = text:match(p)
+    if who and isBossName(who) then X:BossDown(who, nil, "chat") return end
+  end
+end)
+
 -- (1.4.82) the last 30 boss events as the game sent them, to find kills that go missing
 local function encLog(ev, id, name, success)
   local function show(v) if ns.isSecret(v) then return "secret" end return tostring(v) end
@@ -399,47 +570,11 @@ ns:On("ENCOUNTER_END", function(id, name, _, _, success)
   local fightDeaths = run.fightDeaths or 0
   run.pullAt = nil
   if success == 1 then
-    run.bosses = run.bosses + 1
     if okName then
-      run.lastBoss = name
-      run.killed[name] = secs or true
-      run.tries = run.tries or {}
-      local tries = (run.tries[name] or 0) + 1
-      ns.Bosses:Learn(run.name, name)
-      -- the line for the gang, after the fight (addon messages are blocked during a boss fight)
-      local poster, gangN = iPost()
-      if poster then
-        local others = {}
-        for _, pid in ipairs(gangInGroup()) do if pid ~= ns.pid then others[#others + 1] = pid end end
-        C_Timer.After(3, function()
-          ns.Tracker:Event("BOSS", run and run.name or "", name, secs or 0,
-            fightDeaths .. ":" .. tries .. ":" .. gangN .. ":" .. table.concat(others, ","))
-        end)
-      end
-      -- last boss down: the run card
-      local n, total = ns.Bosses:Count(run.name, run.killed)
-      if total and n >= total and not run.cardShown then
-        run.cardShown = true
-        run.endAt = ns.Now()
-        local sum = X:RunSummary(run)
-        run.endAt = nil
-        C_Timer.After(2, function() if sum then ns:Fire("RUN_CARD", sum) end end)
-        -- (1.4.3) the end-of-run line right away, not when you leave
-        local r = run
-        C_Timer.After(5, function()
-          if r.posted then return end
-          r.posted = true
-          local dur = math.floor(ns.Now() - r.start)
-          local members = gangInGroup()
-          table.sort(members)
-          if members[1] ~= ns.pid then return end
-          if r.raid then
-            ns.Tracker:Event("RAID", r.name, dur, r.wipes or 0, r.bosses .. "/" .. (total or "?") .. "|" .. #members)
-          else
-            ns.Tracker:Event("DUNGEON", ns.Bosses:RunName(r.name, r.killed), dur, r.deaths, r.bosses .. "|" .. table.concat(members, ","))
-          end
-        end)
-      end
+      X:BossDown(name, secs, "encounter", fightDeaths)
+      for _, extra in ipairs(ENC_ALSO[tonumber(id) or -1] or {}) do X:BossDown(extra, nil, "encounter") end
+    else
+      run.bosses = run.bosses + 1
     end
   elseif success == 0 then
     run.wipes = (run.wipes or 0) + 1

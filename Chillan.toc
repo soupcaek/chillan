@@ -31,6 +31,7 @@ Sync.lua
 Quests.lua
 Titles.lua
 BossData.lua
+BossNpcs.lua
 Bosses.lua
 Extras.lua
 Pulse.lua
