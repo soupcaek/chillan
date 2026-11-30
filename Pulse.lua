@@ -257,20 +257,62 @@ function P.IsGatherSpell(id)
   local n = spellName(id)
   return type(n) == "string" and not ns.isSecret(n) and gatherNames[n] == true
 end
+-- (1.4.82) nodes, not loots: a vein or herb can be looted several times, so a node is counted once,
+-- by the object the loot comes from; without that, a loot within 20 s and a few steps of the last
+-- one is the same node
+local castPending, lastNode = false, { guid = nil, t = 0, x = nil, y = nil }
+P.seenNodes = {}
+local function here()
+  local ok, x, y = pcall(function()
+    local m = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local pos = m and C_Map.GetPlayerMapPosition(m, "player")
+    if pos then return pos:GetXY() end
+  end)
+  if ok and type(x) == "number" and not ns.isSecret(x) then return x, y end
+end
+local function lootSource()
+  if not GetLootSourceInfo or not GetNumLootItems then return nil end
+  local okN, n = pcall(GetNumLootItems)
+  if not okN or type(n) ~= "number" or ns.isSecret(n) then return nil end
+  for slot = 1, n do
+    local ok, guid = pcall(GetLootSourceInfo, slot)
+    if ok and type(guid) == "string" and not ns.isSecret(guid) and guid ~= "" then return guid end
+  end
+end
+function P:CountNode(guid)
+  local now = GetTime()
+  local x, y = here()
+  local same
+  if guid then
+    -- a node that respawns later may come back with the same id: after 10 minutes it counts again
+    same = self.seenNodes[guid] ~= nil and now - self.seenNodes[guid] < 600
+    self.seenNodes[guid] = now
+  else
+    same = lastNode.t > 0 and now - lastNode.t < 20 and x and lastNode.x
+      and math.abs(x - lastNode.x) < 0.002 and math.abs(y - lastNode.y) < 0.002
+  end
+  lastNode.guid, lastNode.t, lastNode.x, lastNode.y = guid, now, x, y
+  if same then return false end
+  local g = self.sess.gather or { n = 0, value = 0 }
+  self.sess.gather = g
+  g.nodes = (g.nodes or 0) + 1
+  ns:Fire("PULSE")
+  return true
+end
 ns:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
   if unit == "player" and P.IsGatherSpell(spellID) then
     gatherUntil = GetTime() + 8
-    -- (1.4.82) nodes, not items: one Mining / Herb Gathering / Skinning that worked is one node
-    if P:Mode() == "world" then
-      local g = P.sess.gather or { n = 0, value = 0 }
-      P.sess.gather = g
-      g.nodes = (g.nodes or 0) + 1
-      ns:Fire("PULSE")
-    end
+    if P:Mode() == "world" then castPending = true end
   end
 end)
 -- the loot window from a node stays open while you take the items; keep the window open with it
-ns:On("LOOT_OPENED", function() if GetTime() < gatherUntil then gatherUntil = GetTime() + 8 end end)
+ns:On("LOOT_OPENED", function()
+  if GetTime() < gatherUntil then gatherUntil = GetTime() + 8 end
+  if castPending then
+    castPending = false
+    P:CountNode(lootSource())
+  end
+end)
 function P.Gathering() return GetTime() < gatherUntil end
 local function gathered(link, count)
   if P:Mode() ~= "world" then return end

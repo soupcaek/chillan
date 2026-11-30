@@ -106,6 +106,10 @@ function PC:Create()
   f.gear:SetWordWrap(true)
   f.hint = UI.Text(f, 11, nil, C.dim)
   f.hint:SetText("Shift-click the name to pin")
+  -- (1.4.82) a long hint wraps inside the card
+  f.hint:SetWidth(W - PAD * 2)
+  f.hint:SetJustifyH("LEFT")
+  f.hint:SetWordWrap(true)
   -- (1.4.82) the short line from the Pulse box to the card
   f.stem = f:CreateTexture(nil, "OVERLAY")
   f.stem:SetSize(10, 2)
@@ -225,7 +229,7 @@ function PC:Fill(pid)
     if self.ctx == "watch" then f.hint:SetText("Click: whisper · Right-click: player page")
     else f.hint:SetText("Click: player page · Shift-click: watch / unwatch") end
     place(f.hint, y)
-    y = y - 16
+    y = y - math.max(14, f.hint:GetStringHeight() or 14) - 2
   end
   f:SetHeight(-y + PAD - 4)
   return true
@@ -247,9 +251,10 @@ end
 local function pulseBox(anchor)
   local ew = ns.EventWindow and ns.EventWindow.frame
   local mb = ns.Overlays and ns.Overlays.minibar
+  local wf = _G.ChillanWatch   -- Watching is its own box under the bar
   local x = anchor
   while x do
-    if x == ew or x == mb then return x end
+    if x == ew or x == mb or x == wf then return x end
     x = x.GetParent and x:GetParent()
   end
 end

@@ -58,10 +58,22 @@ L.execute("""
 local P = ADDON_NS.Pulse
 P.Mode = function() return "world" end
 P.IsGatherSpell = function() return true end
-FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575)
-FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575)
+GetNumLootItems = function() return 1 end
+SRC = "GameObject-0-1-2-3-4-1001"
+GetLootSourceInfo = function() return SRC, 1 end
+function MINE(src) SRC = src FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575) FIRE("LOOT_OPENED") end
+-- one vein looted three times, then another vein
+MINE("GameObject-0-1-2-3-4-1001") MINE("GameObject-0-1-2-3-4-1001") MINE("GameObject-0-1-2-3-4-1001")
+MINE("GameObject-0-1-2-3-4-2002")
 """)
-check("2 nodes", L.eval("ADDON_NS.Pulse.sess.gather.nodes") == 2)
+check("vein looted 3 times + another = 2 nodes (" + str(L.eval("ADDON_NS.Pulse.sess.gather.nodes")) + ")", L.eval("ADDON_NS.Pulse.sess.gather.nodes") == 2)
+# without a source id: loots close in time and place are one node
+A[1].ADVANCE(30)
+L.execute("""GetLootSourceInfo = function() return nil end
+ADDON_NS.Pulse.sess.gather = nil
+FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575) FIRE("LOOT_OPENED")
+FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575) FIRE("LOOT_OPENED")""")
+check("no source: 2 loots in a row = 1 node", L.eval("ADDON_NS.Pulse.sess.gather and ADDON_NS.Pulse.sess.gather.nodes") == 1)
 for c, l in ((A, "A"), (B, "B"), (S, "S")): errors(c, l)
 print("FAILS:", fails) if fails else print("OK gang remove")
 assert not fails

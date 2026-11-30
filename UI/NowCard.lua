@@ -184,6 +184,25 @@ function N:Create()
   f.lootHit:SetScript("OnEnter", function(self) N:LootTooltip(self) end)
   f.lootHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
   f.lootHit:Hide()
+  -- (1.4.82) hover the Gathered row: a small × resets it
+  f.gatherHit = CreateFrame("Frame", nil, f)
+  f.gatherHit:EnableMouse(true)
+  f.gatherReset = UI.IconButton(f, 16, "Close", "Reset gathered", function()
+    if ns.Pulse and ns.Pulse.sess then ns.Pulse.sess.gather = nil end
+    if ns.Pulse then ns.Pulse.seenNodes = {} end
+    f.gatherReset:Hide()
+    ns:Fire("PULSE")
+  end)
+  f.gatherReset:Hide()
+  local function hideLater()
+    C_Timer.After(0.15, function()
+      if not (f.gatherHit:IsMouseOver() or f.gatherReset:IsMouseOver()) then f.gatherReset:Hide() end
+    end)
+  end
+  f.gatherHit:SetScript("OnEnter", function() if f.gatherHit:IsShown() then f.gatherReset:Show() end end)
+  f.gatherHit:SetScript("OnLeave", hideLater)
+  f.gatherReset:HookScript("OnLeave", hideLater)
+  f.gatherHit:Hide()
   -- (1.4.77) one icon per rare/epic drop: hover for the item itself and who got it
   f.lootIcons = {}
   for i = 1, 6 do
@@ -370,6 +389,16 @@ local function place(f, rows, track)
       end
       l:SetText(rows[i])
       l:Show()
+      if f.gatherRow == i then
+        f.gatherHit:ClearAllPoints()
+        f.gatherHit:SetPoint("TOPLEFT", PAD, y + 1)
+        f.gatherHit:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
+        f.gatherHit:SetHeight(16)
+        f.gatherHit:Show()
+        f.gatherReset:ClearAllPoints()
+        f.gatherReset:SetPoint("RIGHT", f.gatherHit, "RIGHT", 0, 0)
+        f.gatherReset:SetFrameLevel(f.gatherHit:GetFrameLevel() + 2)
+      end
       if f.lootRow == i then
         y = y - 2
         l:ClearAllPoints()
@@ -414,6 +443,7 @@ local function place(f, rows, track)
     end
   end
   f.btn:Hide() f.btnNote:Hide()
+  if not f.gatherRow then f.gatherHit:Hide() f.gatherReset:Hide() end
   if not f.lootRow then
     f.lootHit:Hide()
     for _, b in ipairs(f.lootIcons) do b:Hide() end
@@ -706,6 +736,7 @@ function N:Update()
   f.meter.pct, f.showBtn = nil, false
   f.trackFull, f.rowsRight, f.baronText = nil, nil, nil
   f.doorData, f.bossData, f.lootRow, f.pullText, f.pullLive = nil, nil, nil, nil, nil
+  f.gatherRow = nil
   f.lootDrops, f.lootExtra = nil, nil
   f.head:SetText("") f.big:SetText("") f.bigSub:SetText("") f.right:SetText("")
   f.head:SetTextColor(hex(C.text2))
@@ -778,6 +809,7 @@ function N:Update()
       -- (1.4.82) counted in nodes (items for a session from before the update)
       local what = (g.nodes or 0) > 0 and ns.Plural(g.nodes, "node") or ns.Plural(g.n, "item")
       rows[#rows + 1] = dim("Gathered: ") .. what .. (g.value > 0 and (dim("  ≈ ") .. goldText(g.value)) or "")
+      f.gatherRow = #rows
     end
     if dg then
       rows[#rows + 1] = ns.Colorize("! " .. dg.name .. " nearby", C.red) .. dim("  killed the gang " .. dg.n .. "× · revenge counts")
