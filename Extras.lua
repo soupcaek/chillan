@@ -367,6 +367,18 @@ ns:On("PLAYER_DEAD", function()
   countDeath(ns.S(UnitName, "player") or "you")
 end)
 
+-- (1.4.82) the last 30 boss events as the game sent them, to find kills that go missing
+local function encLog(ev, id, name, success)
+  local function show(v) if ns.isSecret(v) then return "secret" end return tostring(v) end
+  ns.db.encLog = ns.db.encLog or {}
+  ns.PushCapped(ns.db.encLog, {
+    t = ns.Now(), ev = ev, id = show(id), name = show(name), ok = show(success),
+    run = run and run.name or "-", sub = show(GetSubZoneText and GetSubZoneText()),
+  }, 30)
+end
+ns:On("ENCOUNTER_START", function(id, name) pcall(encLog, "start", id, name) end)
+ns:On("ENCOUNTER_END", function(id, name, _, _, success) pcall(encLog, "end", id, name, success) end)
+
 -- boss pulls and kills: the time each kill took, wipes, and a line in the feed
 ns:On("ENCOUNTER_START", function(id, name)
   if not run then return end

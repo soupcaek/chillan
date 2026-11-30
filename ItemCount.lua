@@ -74,7 +74,10 @@ local function hook()
         local ok, _, link = pcall(tt.GetItem, tt)
         id = ok and itemId(link) or nil
       end
-      if id and not ns.isSecret(id) then pcall(addLine, tt, id) end
+      if id and not ns.isSecret(id) then
+        pcall(addLine, tt, id)
+        if tt.IsShown and tt:IsShown() and tt.Show then pcall(tt.Show, tt) end
+      end
     end)
   else
     for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do

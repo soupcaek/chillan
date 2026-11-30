@@ -842,7 +842,11 @@ function M:HookTooltips()
         local ok, _, link = pcall(tt.GetItem, tt)
         id = ok and itemIdOf(link) or nil
       end
-      if id and not ns.isSecret(id) then pcall(addLine, tt, id) end
+      if id and not ns.isSecret(id) then
+        pcall(addLine, tt, id)
+        -- (1.4.82) lines added after the tooltip sized itself: show it again so it fits them
+        if tt.IsShown and tt:IsShown() and tt.Show then pcall(tt.Show, tt) end
+      end
     end)
   else
     for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do

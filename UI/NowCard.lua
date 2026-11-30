@@ -805,10 +805,9 @@ function N:Update()
     end
     -- (1.4.0) what you gathered, with its Market value
     local g = s.gather
-    if g and ((g.nodes or 0) > 0 or g.n > 0) then
-      -- (1.4.82) counted in nodes (items for a session from before the update)
-      local what = (g.nodes or 0) > 0 and ns.Plural(g.nodes, "node") or ns.Plural(g.n, "item")
-      rows[#rows + 1] = dim("Gathered: ") .. what .. (g.value > 0 and (dim("  ≈ ") .. goldText(g.value)) or "")
+    if g and ((g.nodes or 0) > 0 or (g.n or 0) > 0) then
+      -- (1.4.82) counted in nodes
+      rows[#rows + 1] = dim("Nodes: ") .. ns.Num(g.nodes or 0) .. (g.value > 0 and (dim("  ≈ ") .. goldText(g.value)) or "")
       f.gatherRow = #rows
     end
     if dg then
