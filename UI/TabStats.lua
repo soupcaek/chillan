@@ -107,13 +107,30 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
   -- 2) Level over tid (linjegraf)
   -------------------------------------------------------------------------
   local graphPage = newPage("graph")
+  -- (1.4.82) the chart's settings: by date or by time played, alts too, who's hidden
+  local function cs()
+    ns.db.chart = ns.db.chart or { mode = 1, alts = false, hidden = {} }
+    ns.db.chart.hidden = ns.db.chart.hidden or {}
+    return ns.db.chart
+  end
+  local drawGraph
+  local seg = UI.Seg(graphPage, { { "By date", "When each level came" }, { "By time played", "Hours played at each level: everyone starts at 0, the steepest line levelled fastest" } },
+    function() return cs().mode end, function(i) cs().mode = i drawGraph() end, 24)
+  seg:SetPoint("TOPLEFT", 0, 0)
+  local alts = UI.Check(graphPage, "Alts too", function() return cs().alts end, function(v) cs().alts = v drawGraph() end)
+  alts:SetWidth(110)
+  alts:SetPoint("LEFT", seg, "RIGHT", 16, 0)
+  local hint = UI.Text(graphPage, 11, nil, C.dim)
+  hint:SetPoint("LEFT", alts, "RIGHT", 4, 0)
+  hint:SetText("Click a name below to hide or show it")
+
   local graph = UI.Panel(graphPage, C.card, C.line, false)
-  graph:SetPoint("TOPLEFT")
-  graph:SetPoint("BOTTOMRIGHT", 0, 40)
+  graph:SetPoint("TOPLEFT", 0, -32)
+  graph:SetPoint("BOTTOMRIGHT", 0, 58)
   local plot = CreateFrame("Frame", nil, graph)
   plot:SetPoint("TOPLEFT", 36, -14)
   plot:SetPoint("BOTTOMRIGHT", -14, 26)
-  local gridLines, gridLabels, lines, legend = {}, {}, {}, {}
+  local gridLines, gridLabels, legend = {}, {}, {}
   for i = 1, 7 do
     local g = plot:CreateTexture(nil, "BACKGROUND")
     UI.Track(g):SetColorTexture(hex(C.line))
@@ -128,16 +145,34 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
   local xEnd = UI.Text(graph, 10, nil, C.dim)
   xEnd:SetPoint("BOTTOMRIGHT", plot, "BOTTOMRIGHT", 0, -18)
   xEnd:SetText("now")
+  -- hours along the bottom in the time-played view
+  local xTicks = {}
+  for i = 1, 8 do
+    local t = UI.Text(graph, 10, nil, C.dim)
+    t:SetJustifyH("CENTER")
+    xTicks[i] = t
+  end
   local graphEmpty = UI.Text(graph, 12, nil, C.muted)
   graphEmpty:SetPoint("CENTER")
   graphEmpty:SetWordWrap(true)
   graphEmpty:SetWidth(320)
   graphEmpty:SetJustifyH("CENTER")
   graphEmpty:SetText("Fills in as you level")
-  -- (1.4.82) room for the whole gang: up to 12 lines, six names per legend row
-  for i = 1, 12 do
-    local lg = UI.Text(graphPage, 11, "semi", C.text)
-    legend[i] = lg
+  -- the legend: a name per line, click to hide or show it (six a row, up to three rows)
+  local LEG = 18
+  for i = 1, LEG do
+    local b = CreateFrame("Button", nil, graphPage)
+    b:SetHeight(16)
+    b.t = UI.Text(b, 11, "semi", C.text)
+    b.t:SetPoint("LEFT")
+    b:SetScript("OnClick", function(self)
+      if not self.key then return end
+      local h = cs().hidden
+      h[self.key] = not h[self.key] or nil
+      drawGraph()
+    end)
+    b:Hide()
+    legend[i] = b
   end
 
   -- one set of line segments per person, so a whole line can be highlighted on hover (1.1.0)
@@ -178,12 +213,15 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
 
   -- the points of the line: in time order, and only the latest run of the character (a character
   -- deleted and made again, or a broken sync, would otherwise draw a line going down)
-  local function cleanPoints(hist)
+  -- (1.4.82) x is the date, or the hours played at that level (points without it are left out)
+  local function cleanPoints(hist, played)
     local pts = {}
-    for _, h in ipairs(hist) do if h.t and h.l then pts[#pts + 1] = { t = h.t, l = h.l } end end
+    for _, h in ipairs(hist) do
+      if h.t and h.l and (not played or tonumber(h.p)) then pts[#pts + 1] = { t = h.t, l = h.l, x = played and tonumber(h.p) or h.t } end
+    end
     table.sort(pts, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.l < b.l end)
     local start = 1
-    for i = 2, #pts do if pts[i].l < pts[i - 1].l then start = i end end
+    for i = 2, #pts do if pts[i].l < pts[i - 1].l or pts[i].x < pts[i - 1].x then start = i end end
     local out = {}
     for i = start, #pts do out[#out + 1] = pts[i] end
     -- (1.1.7) a lone first point far below the next one (history that started late) draws a wall
@@ -195,64 +233,128 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
   local function paintHighlight()
     for si, s in ipairs(G.series) do
       local on = not G.highlight or G.highlight == si
-      local a = on and 1 or 0.18
+      local a = (on and 1 or 0.18) * (s.alt and 0.8 or 1)
       for _, ln in ipairs(seriesLines[si] or {}) do
         if ln:IsShown() then
           ln:SetColorTexture(s.r, s.g, s.b, a)
-          ln:SetThickness((G.highlight == si) and 3 or 2)
+          ln:SetThickness((G.highlight == si) and 3 or (s.alt and 1.5 or 2))
         end
       end
       if s.dot then s.dot:SetVertexColor(s.r, s.g, s.b, a) end
-      if s.legend then s.legend:SetAlpha(on and 1 or 0.4) end
     end
   end
 
-  local function drawGraph()
+  local function hoursText(sec) return tostring(math.floor(sec / 3600 + 0.5)) .. " h" end
+
+  drawGraph = function()
     for _, list in pairs(seriesLines) do for _, ln in ipairs(list) do ln:Hide() end end
     for _, d in ipairs(dots) do d:Hide() end
-    for _, lg in ipairs(legend) do lg:Hide() end
+    for _, lg in ipairs(legend) do lg:Hide() lg.key = nil end
+    for _, t in ipairs(xTicks) do t:Hide() end
+    seg:Refresh() alts:Refresh()
     G.series, G.highlight = {}, nil
     hoverDot:Hide()
+    local played = cs().mode == 2
+    local hidden = cs().hidden
     local people = ns:SortedPeople()
     table.sort(people, function(a, b) return ns:PersonMaxLevel(a) > ns:PersonMaxLevel(b) end)
-    local series, tMin, lMin, lMax = {}, nil, 60, 1
+    local all, shown = {}, {}
     local classCount = {}
+    local function add(p, c, key, isAlt, base)
+      local pts = (c and c.hist) and cleanPoints(c.hist, played) or {}
+      if #pts < 2 or #all >= LEG then return end
+      local r, g, b
+      if isAlt then
+        -- an alt: a lighter shade of its owner's line, dashed
+        r, g, b = base.r + (1 - base.r) * 0.45, base.g + (1 - base.g) * 0.45, base.b + (1 - base.b) * 0.45
+      else
+        local k = classCount[c.class or "?"] or 0
+        classCount[c.class or "?"] = k + 1
+        r, g, b = ns.ClassColor(c.class)
+        r, g, b = shade(r, g, b, k)
+      end
+      local s = { p = p, c = c, pts = pts, r = r, g = g, b = b, key = key, alt = isAlt, hidden = hidden[key] and true or false }
+      all[#all + 1] = s
+      if not s.hidden then shown[#shown + 1] = s end
+      return s
+    end
     for _, p in ipairs(people) do
       local c = ns:PersonChar(p)
       -- bruk karakteren med høyest level
       for _, ch in pairs(p.chars) do if (ch.level or 0) > ((c and c.level) or 0) then c = ch end end
-      local pts = (c and c.hist) and cleanPoints(c.hist) or {}
-      if #pts >= 2 and #series < 12 then
-        local k = classCount[c.class or "?"] or 0
-        classCount[c.class or "?"] = k + 1
-        local r, g, b = ns.ClassColor(c.class)
-        r, g, b = shade(r, g, b, k)
-        series[#series + 1] = { p = p, c = c, pts = pts, r = r, g = g, b = b }
-        for _, h in ipairs(pts) do
-          if not tMin or h.t < tMin then tMin = h.t end
-          if h.l < lMin then lMin = h.l end
-          if h.l > lMax then lMax = h.l end
+      local main = add(p, c, p.pid or tostring(p), false)
+      if cs().alts and main then
+        for k, ch in pairs(p.chars) do
+          if ch ~= c then add(p, ch, (p.pid or tostring(p)) .. ":" .. tostring(k), true, main) end
         end
-        if (tonumber(c.level) or 0) > lMax then lMax = tonumber(c.level) end
       end
     end
-    if #series == 0 then
+    -- the legend: everyone, hidden ones struck through
+    for i, s in ipairs(all) do
+      local lg = legend[i]
+      lg:ClearAllPoints()
+      local col, row = (i - 1) % 6, math.floor((i - 1) / 6)
+      lg:SetPoint("BOTTOMLEFT", graphPage, "BOTTOMLEFT", col * 132, 38 - row * 18)
+      local hx = string.format("%02X%02X%02X", math.floor(s.r * 255), math.floor(s.g * 255), math.floor(s.b * 255))
+      local name = s.alt and ((s.c.name or "?") .. " (" .. (ns:PersonAlias(s.p) or ns:PersonFirst(s.p)) .. ")") or (ns:PersonAlias(s.p) or ns:PersonFirst(s.p))
+      local nowL = math.max(s.pts[#s.pts].l, tonumber(s.c.level) or 0)
+      local mark = s.alt and "- -" or "—"
+      if s.hidden then lg.t:SetText(ns.Colorize(mark .. " " .. name .. "  " .. nowL, C.dim))
+      else lg.t:SetText(ns.Colorize(mark .. " " .. name .. "  " .. nowL, hx)) end
+      if lg.t.SetStrikethrough then pcall(lg.t.SetStrikethrough, lg.t, s.hidden) end
+      lg:SetWidth(math.min(128, math.ceil(lg.t:GetStringWidth()) + 4))
+      lg.key = s.key
+      lg:Show()
+      s.legend = lg
+    end
+    if #shown == 0 then
+      graphEmpty:SetText(#all > 0 and "Everyone is hidden: click a name below" or (played and "Fills in as you level (with time played)" or "Fills in as you level"))
       graphEmpty:Show()
       for i = 1, 7 do gridLines[i]:Hide() gridLabels[i]:Hide() end
-      xStart:SetText("")
+      xStart:SetText("") xEnd:SetText("")
       return
     end
     graphEmpty:Hide()
+    local xMin, lMin, lMax, xMax = nil, 60, 1, nil
+    for _, s in ipairs(shown) do
+      s.nowL = math.max(s.pts[#s.pts].l, tonumber(s.c.level) or 0)
+      for _, h in ipairs(s.pts) do
+        if not xMin or h.x < xMin then xMin = h.x end
+        if h.l < lMin then lMin = h.l end
+      end
+      if s.nowL > lMax then lMax = s.nowL end
+      -- the line goes on to now (date) or to the hours played now
+      local endX = played and math.max(s.pts[#s.pts].x, tonumber(s.c.played) or 0) or ns.Now()
+      s.endX = endX
+      if not xMax or endX > xMax then xMax = endX end
+    end
+    if played then xMin = 0 end
     lMin = math.max(1, math.floor((lMin - 1) / 10) * 10)
     lMax = math.min(60, math.ceil(lMax / 10) * 10)
     if lMax <= lMin then lMax = lMin + 10 end
     local W, H = plot:GetWidth(), plot:GetHeight()
     if W <= 0 then W = 380 end
     if H <= 0 then H = 280 end
-    local tMax = ns.Now()
-    if tMax - tMin < 3600 then tMin = tMax - 3600 end
-    xStart:SetText(date("%d.%m", tMin))
-    G.tMin, G.tMax, G.lMin, G.lMax, G.W, G.H = tMin, tMax, lMin, lMax, W, H
+    if xMax - xMin < 3600 then xMin = xMax - 3600 end
+    if played then
+      -- round hours along the bottom
+      xStart:SetText("") xEnd:SetText("")
+      local step = (ns.MarketAxis and ns.MarketAxis.NiceStep((xMax - xMin) / 3600, 6) or 10) * 3600
+      local i = 0
+      for v = 0, xMax, step do
+        i = i + 1
+        if i > #xTicks then break end
+        local t = xTicks[i]
+        t:ClearAllPoints()
+        t:SetPoint("TOP", plot, "BOTTOMLEFT", (v - xMin) / (xMax - xMin) * W, -6)
+        t:SetText(hoursText(v))
+        t:Show()
+      end
+    else
+      xStart:SetText(date("%d.%m", xMin))
+      xEnd:SetText("now")
+    end
+    G.xMin, G.xMax, G.lMin, G.lMax, G.W, G.H, G.played = xMin, xMax, lMin, lMax, W, H, played
     -- rutenett for hvert 10. level
     local gi = 0
     for lv = lMin, lMax, 10 do
@@ -270,55 +372,60 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       end
     end
     for i = gi + 1, 7 do gridLines[i]:Hide() gridLabels[i]:Hide() end
-    local function X(t) return (t - tMin) / (tMax - tMin) * W end
+    local function X(x) return (x - xMin) / (xMax - xMin) * W end
     local function Y(l) return (l - lMin) / (lMax - lMin) * H end
-    for si, s in ipairs(series) do
-      -- carry the line to now at today's level
+    for si, s in ipairs(shown) do
       local pts = {}
       for _, h in ipairs(s.pts) do pts[#pts + 1] = h end
-      -- carry the line on to now, at the level the character has now (the last ding may not be in
-      -- the history yet)
-      local nowL = math.max(pts[#pts].l, tonumber(s.c.level) or 0)
-      pts[#pts + 1] = { t = tMax, l = nowL }
-      s.nowL = nowL
+      pts[#pts + 1] = { x = s.endX, l = s.nowL, t = ns.Now() }
       s.draw = pts
       local n = 0
       for i = 1, #pts - 1 do
         local a, bpt = pts[i], pts[i + 1]
-        n = n + 1
-        local ln = getLine(si, n)
-        ln:SetStartPoint("BOTTOMLEFT", plot, X(a.t), Y(a.l))
-        ln:SetEndPoint("BOTTOMLEFT", plot, X(bpt.t), Y(bpt.l))
-        ln:Show()
+        local ax, ay, bx, by = X(a.x), Y(a.l), X(bpt.x), Y(bpt.l)
+        if s.alt then
+          -- dashed: 6 px on, 4 px off along the segment
+          local len = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+          local d = 0
+          while d < len do
+            local e = math.min(len, d + 6)
+            n = n + 1
+            local ln = getLine(si, n)
+            ln:SetStartPoint("BOTTOMLEFT", plot, ax + (bx - ax) * d / len, ay + (by - ay) * d / len)
+            ln:SetEndPoint("BOTTOMLEFT", plot, ax + (bx - ax) * e / len, ay + (by - ay) * e / len)
+            ln:Show()
+            d = d + 10
+          end
+        else
+          n = n + 1
+          local ln = getLine(si, n)
+          ln:SetStartPoint("BOTTOMLEFT", plot, ax, ay)
+          ln:SetEndPoint("BOTTOMLEFT", plot, bx, by)
+          ln:Show()
+        end
       end
       -- a dot where the line ends (today's level)
       local d = getDot(si)
       d:ClearAllPoints()
-      d:SetPoint("CENTER", plot, "BOTTOMLEFT", X(tMax), Y(pts[#pts].l))
+      d:SetPoint("CENTER", plot, "BOTTOMLEFT", X(s.endX), Y(s.nowL))
       d:Show()
       s.dot = d
-      local lg = legend[si]
-      lg:ClearAllPoints()
-      local col, row = (si - 1) % 6, math.floor((si - 1) / 6)
-      lg:SetPoint("BOTTOMLEFT", graphPage, "BOTTOMLEFT", col * 112, 20 - row * 18)
-      local hx = string.format("%02X%02X%02X", math.floor(s.r * 255), math.floor(s.g * 255), math.floor(s.b * 255))
-      lg:SetText(ns.Colorize("— " .. (ns:PersonAlias(s.p) or ns:PersonFirst(s.p)) .. "  " .. tostring(s.nowL or s.pts[#s.pts].l), hx))
-      lg:Show()
-      s.legend = lg
     end
-    G.series = series
+    G.series = shown
     paintHighlight()
   end
 
-  -- level of a series at time t (straight line between dings, like the drawing)
-  local function levelAt(s, t)
+  tab.chart = { legend = legend, G = G, ticks = xTicks, draw = function() drawGraph() end, empty = graphEmpty }
+
+  -- level of a series at x (straight line between dings, like the drawing)
+  local function levelAt(s, x)
     local pts = s.draw
-    if not pts or t < pts[1].t then return nil end
+    if not pts or x < pts[1].x then return nil end
     for i = 1, #pts - 1 do
       local a, b = pts[i], pts[i + 1]
-      if t <= b.t then
-        if b.t == a.t then return b.l end
-        return a.l + (b.l - a.l) * (t - a.t) / (b.t - a.t)
+      if x <= b.x then
+        if b.x == a.x then return b.l end
+        return a.l + (b.l - a.l) * (x - a.x) / (b.x - a.x)
       end
     end
     return pts[#pts].l
@@ -335,10 +442,10 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
     local cx, cy = GetCursorPosition()
     local mx = cx / scale - self:GetLeft()
     local my = cy / scale - self:GetBottom()
-    local t = G.tMin + (mx / G.W) * (G.tMax - G.tMin)
+    local x = G.xMin + (mx / G.W) * (G.xMax - G.xMin)
     local best, bestD, bestL
     for si, s in ipairs(G.series) do
-      local l = levelAt(s, t)
+      local l = levelAt(s, x)
       if l then
         local y = (l - G.lMin) / (G.lMax - G.lMin) * G.H
         local d = math.abs(y - my)
@@ -357,7 +464,11 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
     hoverDot:Show()
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
     GameTooltip:AddLine((ns:PersonAlias(s.p) or ns:PersonFirst(s.p)) .. (s.c.name and ("  (" .. s.c.name .. ")") or ""), s.r, s.g, s.b)
-    GameTooltip:AddLine("Level " .. math.floor(bestL) .. " on " .. date("%d.%m %H:%M", math.floor(t)), 0.85, 0.87, 0.9)
+    if G.played then
+      GameTooltip:AddLine("Level " .. math.floor(bestL) .. " after " .. hoursText(x) .. " played", 0.85, 0.87, 0.9)
+    else
+      GameTooltip:AddLine("Level " .. math.floor(bestL) .. " on " .. date("%d.%m %H:%M", math.floor(x)), 0.85, 0.87, 0.9)
+    end
     GameTooltip:AddLine("Now level " .. (s.nowL or s.pts[#s.pts].l), 0.6, 0.63, 0.66)
     GameTooltip:Show()
   end)
