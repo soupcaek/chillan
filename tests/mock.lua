@@ -34,7 +34,7 @@ function methods:GetHeight() return self._h end
 UPDATERS = {}
 function methods:SetScript(k, f) self._scripts[k] = f if k == "OnUpdate" and f then table.insert(UPDATERS, self) end end
 function methods:GetScript(k) return self._scripts[k] end
-function methods:HookScript(k, f) self._scripts[k] = f end
+function methods:HookScript(k, f) local old = self._scripts[k] self._scripts[k] = old and function(...) old(...) return f(...) end or f end
 function methods:Show() self._shown = true if self._scripts.OnShow then self._scripts.OnShow(self) end end
 function methods:Hide() self._shown = false end
 function methods:IsShown() return self._shown end

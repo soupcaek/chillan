@@ -266,6 +266,111 @@ local function edit(parent, w, placeholder, onEnter)
   return e
 end
 
+-- (1.4.82) suggestions under a box while you type, from the auction house: up to 8, best match
+-- first; click one, or ↑↓ and Enter; Esc closes. onPick(r) gets the item (id, name, key …).
+local SUG_N, SUG_H = 8, 24
+local function attachSuggest(box, onPick)
+  local eb = box.edit or box
+  local d = UI.Panel(box, C.panel, C.line, true)
+  d:SetFrameStrata("FULLSCREEN_DIALOG")
+  d:EnableMouse(true)
+  d:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
+  d:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
+  d:Hide()
+  d.rows, d.sel, d.items = {}, 0, {}
+  for i = 1, SUG_N do
+    local r = CreateFrame("Button", nil, d)
+    r:SetHeight(SUG_H)
+    r:SetPoint("TOPLEFT", 1, -3 - (i - 1) * SUG_H)
+    r:SetPoint("TOPRIGHT", -1, -3 - (i - 1) * SUG_H)
+    r.hl = r:CreateTexture(nil, "BACKGROUND")
+    r.hl:SetAllPoints()
+    local hr, hg, hb = hex(C.accent)
+    r.hl:SetColorTexture(hr, hg, hb, 0.18)
+    r.hl:Hide()
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(18, 18)
+    r.icon:SetPoint("LEFT", 8, 0)
+    r.price = UI.Text(r, 12, nil, C.text)
+    r.price:SetPoint("RIGHT", -8, 0)
+    r.qty = UI.Text(r, 11, nil, C.muted)
+    r.qty:SetPoint("RIGHT", r.price, "LEFT", -10, 0)
+    r.name = UI.Text(r, 12, nil, C.text)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+    r.name:SetPoint("RIGHT", r.qty, "LEFT", -8, 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r:SetScript("OnEnter", function() d.sel = i d:Paint() end)
+    r:SetScript("OnClick", function() d:Pick(i) end)
+    d.rows[i] = r
+  end
+  d.foot = UI.Text(d, 11, nil, C.dim)
+  d.foot:SetPoint("BOTTOMLEFT", 8, 6)
+  function d:Paint()
+    local n = math.min(#self.items, SUG_N)
+    for i, r in ipairs(self.rows) do
+      local x = self.items[i]
+      if i <= n and x then
+        r.icon:SetTexture(x.icon or 134400)
+        r.name:SetText(qhex(x.quality) .. (x.name or "…") .. "|r")
+        r.qty:SetText(x.qty and (x.qty .. " up") or "")
+        r.price:SetText(x.minPrice and coins(x.minPrice) or "")
+        r.hl:SetShown(i == self.sel)
+        r:Show()
+      else
+        r:Hide()
+      end
+    end
+    local q = AH.sug.text or ""
+    if AH.sug.waiting and n == 0 then self.foot:SetText("Searching the auction house …")
+    elseif n == 0 then self.foot:SetText("No match on the auction house for \"" .. q .. "\"")
+    else self.foot:SetText("↑↓ to pick · Enter · " .. n .. " of " .. #self.items .. " matches") end
+    self:SetHeight(3 + math.max(n, 0) * SUG_H + 26)
+  end
+  function d:Open(text)
+    AH.Suggest(text, function()
+      if not eb:HasFocus() then return end
+      d.items = AH.sug.list or {}
+      if d.sel > #d.items then d.sel = 0 end
+      d:Paint()
+      d:Show()
+    end)
+    if AH.sug.waiting then d.items = {} d.sel = 0 d:Paint() d:Show() end
+  end
+  function d:Pick(i)
+    local x = self.items[i]
+    if not x then return false end
+    self:Hide()
+    self.sel = 0
+    onPick(x)
+    return true
+  end
+  -- Enter on the box: the highlighted suggestion, if any (else the box's own Enter)
+  function d:PickCurrent()
+    if self:IsShown() and self.sel > 0 then return self:Pick(self.sel) end
+    return false
+  end
+  eb:HookScript("OnTextChanged", function(_, user)
+    if not user then return end
+    local t = eb:GetText() or ""
+    if #t < 3 then AH.Suggest("") d:Hide() return end
+    d.sel = 0
+    d:Open(t)
+  end)
+  eb:HookScript("OnArrowPressed", function(_, key)
+    if not d:IsShown() then return end
+    local n = math.min(#d.items, SUG_N)
+    if n == 0 then return end
+    if key == "DOWN" then d.sel = d.sel % n + 1 elseif key == "UP" then d.sel = (d.sel - 2) % n + 1 end
+    d:Paint()
+  end)
+  eb:HookScript("OnEscapePressed", function() d:Hide() end)
+  eb:HookScript("OnEditFocusLost", function() C_Timer.After(0.2, function() if not d:IsMouseOver() then d:Hide() end end) end)
+  box.sug = d
+  return d
+end
+W.AttachSuggest = attachSuggest
+
 local function pill(p, text, color)
   p:Set(text, color)
   p:SetHeight(18)
@@ -1046,7 +1151,16 @@ function W:BuildBuy(p)
   b.searchP:SetPoint("TOPLEFT", 0, 0)
   b.searchP:SetSize(BUY_LEFT, 104)
   local sb = b.searchP.body
-  b.box = edit(sb, BUY_LEFT - 160, "Search by name", function(e) e:ClearFocus() W:DoSearch() end)
+  b.box = edit(sb, BUY_LEFT - 160, "Search by name", function(e)
+    if b.box.sug and b.box.sug:PickCurrent() then return end
+    e:ClearFocus() W:DoSearch()
+  end)
+  -- (1.4.82) suggestions while typing: a pick searches that exact item
+  attachSuggest(b.box, function(x)
+    b.box:SetText(x.name or "")
+    b.box.edit:ClearFocus()
+    W:DoSearch()
+  end)
   b.box:SetPoint("TOPLEFT", 0, 0)
   b.go = button(sb, 70, 26, "Search", "mkPri", function() W:DoSearch() end)
   b.go:SetPoint("LEFT", b.box, "RIGHT", 6, 0)
@@ -1438,13 +1552,21 @@ function W:BuildShop(p)
   s.max:SetPoint("LEFT", al, "RIGHT", 8, 0)
   s.addBtn = button(p, 64, 26, "Track", "mkSec", function() W:DoShopAdd() end)
   s.addBtn:SetPoint("LEFT", s.max, "RIGHT", 8, 0)
+  -- (1.4.82) the message on its own line under the box, wrapping (it ran out of the window)
   s.msg = UI.Text(p, 11, nil, C.dim)
-  s.msg:SetPoint("LEFT", s.addBtn, "RIGHT", 10, 0)
+  s.msg:SetPoint("TOPLEFT", s.add, "BOTTOMLEFT", 2, -4)
+  s.msg:SetPoint("RIGHT", p, "RIGHT", 0, 0)
+  s.msg:SetJustifyH("LEFT")
+  s.msg:SetWordWrap(true)
+  attachSuggest(s.add, function(x)
+    s.add:SetText(x.name or "")
+    W:DoShopAdd(x.itemID)
+  end)
 
   s.listP = panel(p, "Item Tracker")
-  s.listP:SetPoint("TOPLEFT", 0, -38)
-  s.listP:SetPoint("TOPRIGHT", 0, -38)
-  s.listP:SetHeight(270)
+  s.listP:SetPoint("TOPLEFT", 0, -52)
+  s.listP:SetPoint("TOPRIGHT", 0, -52)
+  s.listP:SetHeight(256)
   local cols = { 96, 90, 64, 64 }
   s.head = header(s.listP.body, cols, 76, "Item", "Cheapest", "14-day avg", "7 days", "Available")
   s.head:SetPoint("TOPLEFT", -4, 0) s.head:SetPoint("TOPRIGHT", 4, 0)
@@ -1566,10 +1688,16 @@ function W:ShopBuy(it)
   self:DrawShop()
 end
 
-function W:DoShopAdd()
+function W:DoShopAdd(pickedID)
   local s = self.shopP
-  local id = resolveItem(s.add:GetText())
-  if not id then s.msg:SetText(ns.Colorize("Couldn't find that item. Shift-click it, or type its exact name.", C.red)) return end
+  if not pickedID and s.add.sug and s.add.sug:PickCurrent() then return end
+  local id = pickedID or resolveItem(s.add:GetText())
+  -- (1.4.82) no exact name: the best suggestion from the auction house, if there is one
+  if not id and AH.sug and AH.sug.list and AH.sug.list[1] and AH.SugRank(AH.sug.list[1].name, s.add:GetText():lower()) <= 1 then
+    id = AH.sug.list[1].itemID
+  end
+  if not id then s.msg:SetText(ns.Colorize("No match. Pick one from the list as you type, or shift-click the item.", C.red)) return end
+  if s.add.sug then s.add.sug:Hide() end
   local alert = s.max:GetText() ~= "" and parseMoney(s.max:GetText()) or nil
   AH.ShopAdd(id, alert)
   s.selId = id

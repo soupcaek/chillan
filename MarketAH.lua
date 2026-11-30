@@ -783,7 +783,57 @@ local function readBrowse(list)
     end
   end
 end
+-- (1.4.82) suggestions while you type: the auction house's own name search, half a second after the
+-- last key, kept apart from your Buy results; best name match first
+AH.sug = { text = nil, list = {}, waiting = false }
+local sugGen = 0
+local function sugRank(name, q)
+  local l = tostring(name or ""):lower()
+  if l == q then return 0 elseif l:sub(1, #q) == q then return 1 elseif l:find("%f[%w]" .. q:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")) then return 2 end
+  return 3
+end
+function AH.Suggest(text, cb)
+  text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("[%[%]]", "")
+  sugGen = sugGen + 1
+  local gen = sugGen
+  if #text < 3 or not AH.open then AH.sug = { text = nil, list = {}, waiting = false } if cb then cb() end return end
+  AH.sug.waiting = true
+  C_Timer.After(0.5, function()
+    if gen ~= sugGen or not AH.open then return end
+    -- busy (a post or a search on its way): try again shortly
+    if AH.searching or (C_AuctionHouse.IsThrottledMessageSystemReady and not ok(C_AuctionHouse.IsThrottledMessageSystemReady)) then
+      C_Timer.After(0.6, function() if gen == sugGen then AH.Suggest(text, cb) end end)
+      return
+    end
+    local q = { searchString = text, sorts = { { sortOrder = (Enum and Enum.AuctionHouseSortOrder or {}).Price or 0, reverseSort = false } }, filters = {}, itemClassFilters = {} }
+    AH.sug = { text = text, list = {}, waiting = true, gen = gen, cb = cb }
+    if not pcall(C_AuctionHouse.SendBrowseQuery, q) then AH.sug.waiting = false if cb then cb() end end
+  end)
+end
+local function readSuggest(list)
+  local s, q = AH.sug, tostring(AH.sug.text or ""):lower()
+  for _, r in ipairs(list or {}) do
+    if r.itemKey then
+      local info = ok(C_AuctionHouse.GetItemKeyInfo, r.itemKey)
+      s.list[#s.list + 1] = { itemKey = r.itemKey, itemID = r.itemKey.itemID, minPrice = r.minPrice, qty = r.totalQuantity,
+        name = info and info.itemName, quality = info and info.quality, icon = info and info.iconFileID, commodity = info and info.isCommodity }
+    end
+  end
+  table.sort(s.list, function(a, b)
+    local ra, rb = sugRank(a.name, q), sugRank(b.name, q)
+    if ra ~= rb then return ra < rb end
+    return tostring(a.name or "") < tostring(b.name or "")
+  end)
+end
+AH.SugRank = sugRank
 on("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
+  if AH.sug.waiting and AH.sug.text and not AH.searching then
+    AH.sug.list = {}
+    readSuggest(ok(C_AuctionHouse.GetBrowseResults))
+    AH.sug.waiting = false
+    if AH.sug.cb then pcall(AH.sug.cb) end
+    return
+  end
   if not AH.searching then return end
   AH.results = {}
   readBrowse(ok(C_AuctionHouse.GetBrowseResults))
@@ -795,6 +845,13 @@ on("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(added)
 end)
 on("AUCTION_HOUSE_BROWSE_FAILURE", function() if AH.searching then AH.searching = false changed("results") end end)
 on("ITEM_KEY_ITEM_INFO_RECEIVED", function()
+  for _, r in ipairs(AH.sug.list or {}) do
+    if not r.name then
+      local info = ok(C_AuctionHouse.GetItemKeyInfo, r.itemKey)
+      if info then r.name, r.quality, r.icon, r.commodity = info.itemName, info.quality, info.iconFileID, info.isCommodity end
+    end
+  end
+  if AH.sug.cb and #(AH.sug.list or {}) > 0 then pcall(AH.sug.cb) end
   for _, r in ipairs(AH.results) do
     if not r.name then
       local info = ok(C_AuctionHouse.GetItemKeyInfo, r.itemKey)
