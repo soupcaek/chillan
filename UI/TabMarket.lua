@@ -29,6 +29,7 @@ local function pctText(p)
   return ns.Colorize((p > 0 and "+" or p < 0 and "−" or "") .. math.abs(p) .. " %", p < 0 and C.green or p > 0 and C.red or C.muted)
 end
 local function sellPrice(id)
+  if ns.Market and ns.Market.Split then id = ns.Market.Split(id) end
   local okI, _, _, _, _, _, _, _, _, _, _, price = pcall(C_Item.GetItemInfo, id)
   return (okI and type(price) == "number") and price or 0
 end
@@ -71,7 +72,13 @@ local function makeRow(list, cols)
   r:SetScript("OnEnter", function(self)
     if not self.id then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    pcall(GameTooltip.SetItemByID, GameTooltip, self.id)
+    -- (1.4.83) a suffix ("… of the Tiger") shows that exact item
+    local M = ns.Market
+    if M and M.SUF and tonumber(self.id) and tonumber(self.id) >= M.SUF then
+      pcall(GameTooltip.SetHyperlink, GameTooltip, (M.LinkOf(self.id)))
+    else
+      pcall(GameTooltip.SetItemByID, GameTooltip, self.id)
+    end
     GameTooltip:Show()
   end)
   r:SetScript("OnLeave", function() GameTooltip:Hide() end)

@@ -36,7 +36,23 @@ local function qhex(q)
   return c and c.hex or "|cffe8eaed"
 end
 local askedNames = {}
+-- (1.4.83) the price key of an auction house result: with its suffix ("… of the Tiger")
+local function mkeyOf(r)
+  local suf = r and r.itemKey and r.itemKey.itemSuffix
+  if suf and suf ~= 0 and ns.Market and ns.Market.Key then return ns.Market.Key(r.itemID, suf) end
+  return r and r.itemID
+end
+W.MKeyOf = mkeyOf
 local function itemName(id)
+  -- (1.4.83) a suffix key ("… of the Tiger"): the item's icon and quality, the suffix's own name and link
+  local M = ns.Market
+  if M and M.SUF and tonumber(id) and tonumber(id) >= M.SUF then
+    local base = M.Split(id)
+    local _, q, icon = itemName(base)
+    local link, name = M.LinkOf(id)
+    name = name or (type(link) == "string" and link:match("%[(.-)%]")) or (M.NameOf and M.NameOf(id))
+    return name, q, icon, link
+  end
   local okI, name, link, q, _, _, _, _, _, _, icon = pcall(C_Item.GetItemInfo, id)
   if okI and name then return name, q, icon, link end
   -- (1.4.72) not in the game's cache yet: ask for it (the page redraws when it comes), and meanwhile
@@ -222,7 +238,9 @@ local function list(parent, cols, btnW, update, onClick)
       local it = row.item
       if not it then return end
       GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+      local mk = it.id and ns.Market and ns.Market.SUF and tonumber(it.id) and tonumber(it.id) >= ns.Market.SUF and ns.Market.LinkOf(it.id)
       if it.link then pcall(GameTooltip.SetHyperlink, GameTooltip, it.link)
+      elseif mk then pcall(GameTooltip.SetHyperlink, GameTooltip, mk)
       elseif (it.itemID or it.id) and GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, it.itemID or it.id)
       else return end
       GameTooltip:Show()
@@ -868,7 +886,7 @@ function W:BuildQueue()
   local hidden = AH.DB().hidden
   for _, e in ipairs(bags) do
     local other = AH.Cheapest(e.key)
-    local basis = other or AH.GangPrice(e.itemID)
+    local basis = other or AH.GangPrice(e.mkey or e.itemID)
     local vendor = AH.Vendor(e.itemID)
     e.vendor = vendor
     e.each = basis and AH.AfterCut(basis) or nil
@@ -959,7 +977,7 @@ function W:DrawSell()
   if e then
     s.icon:SetTexture(e.icon)
     s.name:SetText(qhex(e.quality) .. e.name .. "|r")
-    local gp = AH.GangPrice(e.itemID)
+    local gp = AH.GangPrice(e.mkey or e.itemID)
     s.sub:SetText(e.count .. " in your bags" .. (gp and (" · gang price " .. coins(gp)) or "") .. (e.vendor and e.vendor > 0 and (" · vendor " .. coins(e.vendor)) or ""))
     local idx
     for i, x in ipairs(up) do if x.key == e.key then idx = i end end
@@ -1080,7 +1098,7 @@ end
 -- what a price is checked against for typos: the cheapest listing that isn't yours, yours, or the gang price
 function W.TypoRef(e)
   local other, own = AH.Cheapest(e.key)
-  return other or own or AH.GangPrice(e.itemID)
+  return other or own or AH.GangPrice(e.mkey or e.itemID)
 end
 
 function W:DoPost()
@@ -1199,7 +1217,7 @@ function W:BuildBuy(p)
   b.itemP:SetHeight(214)
   b.wish = button(b.itemP, 70, 18, "+ Track", "mkGhost", function()
     if b.sel then
-      AH.ShopAdd(b.sel.itemID)
+      AH.ShopAdd(mkeyOf(b.sel))
       b.wish:SetLabel("Tracked ✓")
       C_Timer.After(1.5, function() b.wish:SetLabel("+ Track") end)
     end
@@ -1326,7 +1344,7 @@ function W:DrawBuy()
   local rows = {}
   if sel then
     local key = sel.itemKey and AH.KeyOf(sel.itemKey, sel.commodity, sel.itemID)
-    local g = AH.GangBefore(sel.itemID)
+    local g = AH.GangBefore(mkeyOf(sel))
     b.itemP:SetTitle(sel.name or ("item " .. sel.itemID))
     local L = key and AH.Listing(key)
     local cheapest = (key and AH.Cheapest(key)) or sel.minPrice
@@ -1340,7 +1358,7 @@ function W:DrawBuy()
     end
     b.stats:SetText(#bits > 0 and table.concat(bits, "     ") or dim("No price yet."))
     b.chart.title:SetText("Price, last 14 days")
-    b.chart:SetData(ns.Market.History(sel.itemID, 14), 14)
+    b.chart:SetData(ns.Market.History(mkeyOf(sel), 14), 14)
     if L and L.rows then
       for _, r in ipairs(L.rows) do
         local mine = r.own >= r.qty
@@ -1514,7 +1532,7 @@ end
 local function resolveItem(text)
   text = tostring(text or "")
   local id = tonumber(text:match("item:(%d+)") or "")
-  if id then return id end
+  if id then return (ns.Market and ns.Market.KeyOfLink and ns.Market.KeyOfLink(text)) or id end
   local name = text:gsub("|c%x+", ""):gsub("|r", ""):gsub("[%[%]]", ""):gsub("^%s+", ""):gsub("%s+$", "")
   if name == "" then return nil end
   if C_Item.GetItemInfoInstant then
@@ -1560,7 +1578,7 @@ function W:BuildShop(p)
   s.msg:SetWordWrap(true)
   attachSuggest(s.add, function(x)
     s.add:SetText(x.name or "")
-    W:DoShopAdd(x.itemID)
+    W:DoShopAdd(mkeyOf(x))
   end)
 
   s.listP = panel(p, "Item Tracker")

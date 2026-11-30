@@ -146,8 +146,67 @@ function M:CanFull()
   return (ns.Now() - last) >= FULL_COOLDOWN, FULL_COOLDOWN - (ns.Now() - last)
 end
 
+-- (1.4.83) random-suffix items ("… of the Tiger") share one item id; each suffix gets its own price
+-- under a number key: suffix × 1 000 000 + item id (plain items keep their id). A negative suffix
+-- (the newer kind) is stored as 60 000 + |suffix|.
+local SUF = 1000000
+M.SUF = SUF
+function M.Key(id, suffix)
+  id, suffix = tonumber(id), tonumber(suffix)
+  if not id then return nil end
+  if not suffix or suffix == 0 then return id end
+  local s = suffix > 0 and suffix or (60000 - suffix)
+  return s * SUF + id
+end
+function M.Split(k)
+  k = tonumber(k)
+  if not k then return nil end
+  if k < SUF then return k, nil end
+  local s = math.floor(k / SUF)
+  if s > 60000 then s = -(s - 60000) end
+  return k % SUF, s
+end
+-- the suffix in an item link (item:id:enchant:gem1:gem2:gem3:gem4:suffix:…)
+function M.SuffixOfLink(link)
+  if type(link) ~= "string" or ns.isSecret(link) then return nil end
+  local id, rest = link:match("item:(%d+):?([^|]*)")
+  if not id then return nil end
+  local f = {}
+  for v in (rest .. ":"):gmatch("([^:]*):") do f[#f + 1] = v end
+  return tonumber(id), tonumber(f[6] or "")
+end
+function M.KeyOfLink(link)
+  local id, suffix = M.SuffixOfLink(link)
+  return id and M.Key(id, suffix)
+end
+-- a link for a key: the game's own (with the suffix's name), or one built from the name we know
+function M.LinkOf(k)
+  local id, s = M.Split(k)
+  if not id then return nil end
+  local str = s and ("item:" .. id .. ":0:0:0:0:0:" .. s) or ("item:" .. id)
+  local okI, name, link, q = pcall(C_Item.GetItemInfo, str)
+  if okI and type(link) == "string" then return link, name end
+  local known = M.NameOf and M.NameOf(k)
+  if known then
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q or 2]
+    return (c and c.hex or "|cff1eff00") .. "|H" .. str .. "|h[" .. known .. "]|h|r", known
+  end
+end
+-- an item that can have a suffix (weapons and armour)
+local gearCache = {}
+local function canSuffix(id)
+  local g = gearCache[id]
+  if g == nil then
+    local ok, _, _, _, _, _, classID = pcall(C_Item.GetItemInfoInstant, id)
+    g = ok and (classID == 2 or classID == 4) or false
+    gearCache[id] = g
+  end
+  return g
+end
+M.CanSuffix = canSuffix
+
 local function itemIdOf(link)
-  return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+  return type(link) == "string" and (M.KeyOfLink(link) or tonumber(link:match("item:(%d+)"))) or nil
 end
 
 -- turn raw rows ({ id, buyout, count }) into per-item listing lists (the classic full scan)
@@ -275,6 +334,16 @@ local function readReplicate()
     for k = i, stop do
       local ok, name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, id = pcall(C_AuctionHouse.GetReplicateItemInfo, k)
       if ok and id and buyout and buyout > 0 and count and count > 0 then
+        -- (1.4.83) gear: its suffix, from the row's link
+        if canSuffix(id) and C_AuctionHouse.GetReplicateItemLink then
+          local okL, link = pcall(C_AuctionHouse.GetReplicateItemLink, k)
+          local key = okL and M.KeyOfLink(link)
+          if key and key ~= id then
+            id = key
+            local ln = type(link) == "string" and link:match("%[(.-)%]")
+            if ln then name = ln end
+          end
+        end
         local list = byId[id]
         if not list then list = {} byId[id] = list M.NoteName(id, name) end
         list[#list + 1] = { unit = buyout / count, n = count }
@@ -316,7 +385,19 @@ ns:On("AUCTION_ITEM_LIST_UPDATE", function()
   local okN, n = pcall(GetNumAuctionItems, "list")
   for i = 1, (okN and n or 0) do
     local ok, name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, id = pcall(GetAuctionItemInfo, "list", i)
-    if ok and id then rows[#rows + 1] = { id = id, buyout = buyout, count = count } M.NoteName(id, name) end
+    if ok and id then
+      if canSuffix(id) and GetAuctionItemLink then
+        local okL, link = pcall(GetAuctionItemLink, "list", i)
+        local key = okL and M.KeyOfLink(link)
+        if key and key ~= id then
+          id = key
+          local ln = type(link) == "string" and link:match("%[(.-)%]")
+          if ln then name = ln end
+        end
+      end
+      rows[#rows + 1] = { id = id, buyout = buyout, count = count }
+      M.NoteName(id, name)
+    end
   end
   if kind == "all" then digest(rows, afterScan)
   else digest(rows, function(_, changed) M:BagNext(changed) end) end
@@ -407,12 +488,13 @@ local MAX_LEN = 230
 -- "id,value" – about 20 per message instead of 14
 local function build(ids)
   local now, parts, used, len = ns.Now(), {}, 0, 40
-  local t0, by0
+  local t0, by0, suf0
   for k, id in ipairs(ids) do
     local e = db()[id]
     if e then
-      if not t0 then t0, by0 = e.t, e.by or "" end
-      if math.abs((e.t or 0) - t0) > 90 or (e.by or "") ~= by0 then break end
+      local suf = id >= SUF
+      if not t0 then t0, by0, suf0 = e.t, e.by or "", suf end
+      if math.abs((e.t or 0) - t0) > 90 or (e.by or "") ~= by0 or suf ~= suf0 then break end
       local part = b36(id) .. "," .. b36(e.v)
       if len + #part + 1 > MAX_LEN then break end
       parts[#parts + 1] = part
@@ -423,7 +505,7 @@ local function build(ids)
   if #parts == 0 then return nil, used end
   local byShort = (by0 == ns.pid and ns.ShortName(Comm:MyFull())) or (by0:find("^bn:") and "") or ns.ShortName(by0)
   byShort = byShort:sub(1, 16)
-  return Comm:Build("MP", b36(math.max(0, math.floor((now - t0) / 60))), byShort, table.concat(parts, ";")), used
+  return Comm:Build(suf0 and "MU" or "MP", b36(math.max(0, math.floor((now - t0) / 60))), byShort, table.concat(parts, ";")), used
 end
 -- (1.4.26) the market lane: two prefixes taking turns, one message every half second (about 40
 -- prices a second). Falls back to the normal queue when the gang channel can't be used.
@@ -527,7 +609,7 @@ local function received(sender, k)
   inc.got = inc.got + k
   if inc.got >= inc.n * 0.9 then noteFull(inc.t) M.incoming[sender] = nil end
 end
-Comm:Handle("MP", function(f, sender)
+local function onPrices(f, sender)
   if not on() then return end
   local ago = un36(f[1] or "") or 0
   local by = f[2] ~= "" and f[2] or ns.ShortName(sender or "")
@@ -552,7 +634,10 @@ Comm:Handle("MP", function(f, sender)
       if id and got[id] then pcall(GameTooltip.RefreshData, GameTooltip) end
     end
   end
-end)
+end
+Comm:Handle("MP", onPrices)
+-- (1.4.83) prices of random-suffix items ("MU"), same layout (a new name, so older versions leave them alone)
+Comm:Handle("MU", onPrices)
 Comm:Handle("MZ", function(f, sender)
   if Comm:IsMe(sender) then return end
   expect(sender, tonumber(f[1]), ns.Now() - (tonumber(f[2]) or 0))
@@ -718,6 +803,7 @@ local function hoveredCount(tt, id)
 end
 
 local function vendorPrice(id)
+  id = M.Split(id) or id
   local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not f then return nil end
   local ok, _, _, _, _, _, _, _, _, _, _, sell = pcall(f, id)
@@ -735,12 +821,14 @@ local function opt(key) return ns.db.settings[key] ~= false end
 --   Disenchant        ≈ 1g 20s                   (expected value of the mats; or what it gives)
 --   Best: Disenchant  +40s over auction          (auction after the 5 % cut, vendor, disenchant)
 --   Since last scan   +12 %                      (when the price moved)
-local function addLine(tt, id, count)
+local function addLine(tt, id, count, key)
   if not on() or not id or not tt or not tt.AddDoubleLine then return end
-  local e = M:Get(id)
+  -- (1.4.83) a suffix item ("of the Tiger") has its own price; the rest (disenchant, counts) uses the item
+  key = key or id
+  local e = M:Get(key)
   -- no price, or a friend has scanned since ours: ask the gang (answers come in a second or two)
   local waiting = M.gangScanAt and e and e.t < M.gangScanAt - 120
-  if not e or waiting then M:Ask(id) end
+  if not e or waiting then M:Ask(key) end
   count = count or hoveredCount(tt, id)
   local n = math.max(1, count)
   local shown = false
@@ -838,12 +926,14 @@ function M:HookTooltips()
   if TooltipDataProcessor and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tt, data)
       local id = data and data.id
-      if (not id or ns.isSecret(id)) and tt.GetItem then
+      local key
+      if tt.GetItem then
         local ok, _, link = pcall(tt.GetItem, tt)
-        id = ok and itemIdOf(link) or nil
+        key = ok and itemIdOf(link) or nil
+        if key and (not id or ns.isSecret(id)) then id = M.Split(key) end
       end
       if id and not ns.isSecret(id) then
-        pcall(addLine, tt, id)
+        pcall(addLine, tt, id, nil, key)
         -- (1.4.82) lines added after the tooltip sized itself: show it again so it fits them
         if tt.IsShown and tt:IsShown() and tt.Show then pcall(tt.Show, tt) end
       end
@@ -853,7 +943,8 @@ function M:HookTooltips()
       if tt and tt.HookScript then
         tt:HookScript("OnTooltipSetItem", function(self)
           local ok, _, link = pcall(self.GetItem, self)
-          if ok then pcall(addLine, self, itemIdOf(link)) end
+          local key = ok and itemIdOf(link)
+          if key then pcall(addLine, self, (M.Split(key)), nil, key) end
         end)
       end
     end
@@ -902,7 +993,14 @@ local function browseRows(rows)
   for _, r in ipairs(rows or {}) do
     local key = r.itemKey
     local id, price = key and key.itemID, r.minPrice
-    if id and price and price > 0 and (key.itemSuffix or 0) == 0 then byId[id] = { { unit = price, n = 1 } } end
+    if id and price and price > 0 then
+      local k = M.Key(id, key.itemSuffix)
+      if k ~= id then
+        local okI, info = pcall(C_AuctionHouse.GetItemKeyInfo, key)
+        if okI and info and info.itemName then M.NoteName(k, info.itemName) end
+      end
+      byId[k] = { { unit = price, n = 1 } }
+    end
   end
   return byId
 end
@@ -1082,6 +1180,13 @@ end
 local function nameOf(id)
   local n = names()[id]
   if n then return n end
+  -- a suffix key: the game's name from its link
+  if tonumber(id) and tonumber(id) >= SUF then
+    local link = M.LinkOf and M.LinkOf(id)
+    local ln = type(link) == "string" and link:match("%[(.-)%]")
+    if ln and ln ~= "" then names()[id] = ln end
+    return ln
+  end
   local got
   if C_Item and C_Item.GetItemNameByID then local ok, x = pcall(C_Item.GetItemNameByID, id) if ok then got = x end end
   if not got and C_Item and C_Item.GetItemInfo then local ok, x = pcall(C_Item.GetItemInfo, id) if ok then got = x end end
@@ -1103,7 +1208,7 @@ local function warm()
     for _ = 1, 40 do
       local id = table.remove(warmQ)
       if not id then warming = false return end
-      if not nameOf(id) and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+      if not nameOf(id) and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, (M.Split(id))) end
     end
     C_Timer.After(1, step)
   end

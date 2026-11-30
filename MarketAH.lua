@@ -32,6 +32,17 @@ function AH.Modern()
 end
 function AH.On() return ns.db and ns.db.settings.mkWindow ~= false and AH.Modern() end
 function AH.Vendor(id) return (ns.Market and ns.Market.VendorPrice and ns.Market.VendorPrice(id)) or 0 end
+-- (1.4.83) a market key (an item, or an item with a suffix like "of the Tiger") as the plain item id
+function AH.ItemOf(k)
+  if ns.Market and ns.Market.Split then return (ns.Market.Split(k)) end
+  return k
+end
+-- an auction's price key: with its suffix
+function AH.MKey(x)
+  local suf = x and x.itemKey and x.itemKey.itemSuffix
+  if suf and suf ~= 0 and ns.Market and ns.Market.Key then return ns.Market.Key(x.itemID, suf) end
+  return x and x.itemID
+end
 function AH.GangPrice(id)
   local e = ns.Market and ns.Market:Get(id)
   return e and e.v or nil
@@ -139,6 +150,8 @@ function AH.ReadBags()
                 e.itemKey = ik
               end
               e.name = (info.hyperlink and info.hyperlink:match("%[(.-)%]")) or ("item " .. info.itemID)
+              -- (1.4.83) the price key: with the suffix for "… of the Tiger"
+              e.mkey = (not commodity and ns.Market and ns.Market.KeyOfLink and ns.Market.KeyOfLink(info.hyperlink)) or info.itemID
               byKey[key] = e
               out[#out + 1] = e
             end
@@ -206,10 +219,12 @@ local function finish(state, rows)
   active = nil
   cache[a.key] = { rows = rows or {}, at = now(), state = state, commodity = a.commodity, itemID = a.itemID, itemKey = a.itemKey }
   local other = AH.Cheapest(a.key)
-  if other then AH.CheckAlert(a.itemID, other) end
+  local mkey = a.itemID
+  if a.itemKey and (a.itemKey.itemSuffix or 0) ~= 0 and ns.Market and ns.Market.Key then mkey = ns.Market.Key(a.itemID, a.itemKey.itemSuffix) end
+  if other then AH.CheckAlert(mkey, other) end
   -- (1.4.77) what you just looked up is today's price: the graph's last point moves with it
   if state == "listed" and other and other > 0 and a.itemID and ns.Market and ns.Market.Set then
-    pcall(ns.Market.Set, ns.Market, a.itemID, math.floor(other), ns.Now(), ns.pid)
+    pcall(ns.Market.Set, ns.Market, mkey, math.floor(other), ns.Now(), ns.pid)
   end
   changed("listing")
   for _, cb in ipairs(a.cbs or {}) do pcall(cb, a.key, cache[a.key]) end
@@ -229,7 +244,11 @@ local function send(a)
   if not key then key = C_AuctionHouse.MakeItemKey(a.itemID) end
   a.itemKey = key
   local equip = C_Item.IsEquippableItem and ok(C_Item.IsEquippableItem, a.itemID)
-  if equip and C_AuctionHouse.SendSellSearchQuery then
+  -- (1.4.83) a suffix ("of the Tiger") is searched as itself: the any-suffix search mixed them all
+  if equip and (key.itemSuffix or 0) ~= 0 then
+    a.anyLevel = nil
+    C_AuctionHouse.SendSearchQuery(key, sorts(false), true)
+  elseif equip and C_AuctionHouse.SendSellSearchQuery then
     local k = { itemID = key.itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = key.battlePetSpeciesID or 0 }
     a.anyLevel = true
     C_AuctionHouse.SendSellSearchQuery(k, sorts(false), true)
@@ -327,7 +346,7 @@ function AH.SuggestPrice(e)
   if other then p, why = AH.Under(other), "1c under the cheapest"
   elseif own then p, why = own, "matches yours"
   else
-    local g = AH.GangPrice(e.itemID)
+    local g = AH.GangPrice(e.mkey or e.itemID)
     if g then p, why = AH.Round(g), "gang price (nothing listed)" end
   end
   if not p then return AH.Round(floor), "vendor price after the cut" end
@@ -687,7 +706,7 @@ on("OWNED_AUCTIONS_UPDATED", function()
       list[#list + 1] = x
       if x.sold then
         local price = a.buyoutAmount or a.bidAmount
-        if price then AH.NoteSale(a.auctionID, x.itemID, x.qty, AH.SaleTotal(x.itemID, x.qty, price, commodity)) end
+        if price then AH.NoteSale(a.auctionID, AH.MKey(x), x.qty, AH.SaleTotal(x.itemID, x.qty, price, commodity)) end
       end
     end
   end
@@ -718,7 +737,7 @@ on("CHAT_MSG_SYSTEM", function(msg)
   for _, x in ipairs(ns.db.mkOwned or {}) do
     if not x.sold and not x.commodity and x.name == name and x.price and x.auctionID then
       x.sold = true
-      if AH.NoteSale(x.auctionID, x.itemID, x.qty, AH.SaleTotal(x.itemID, x.qty, x.price, false)) then changed("sale") end
+      if AH.NoteSale(x.auctionID, AH.MKey(x), x.qty, AH.SaleTotal(x.itemID, x.qty, x.price, false)) then changed("sale") end
       return
     end
   end
@@ -906,7 +925,11 @@ function AH.CheckAlert(id, price, by)
       local t = ns.Now()
       if s.alertAt and t - s.alertAt < 1800 and price >= (s.alertPrice or math.huge) then return end
       s.alertAt, s.alertPrice = t, price
-      local okI, name, link = pcall(C_Item.GetItemInfo, id)
+      local okI, name, link = pcall(C_Item.GetItemInfo, AH.ItemOf(id))
+      if ns.Market and ns.Market.LinkOf and id ~= AH.ItemOf(id) then
+        local l2, n2 = ns.Market.LinkOf(id)
+        if l2 then okI, link, name = true, l2, n2 or (l2:match("%[(.-)%]")) end
+      end
       local m = ns.Market and ns.Market.Coins or tostring
       local who = by and ns.Market and ns.Market.ByName and ns.Market.ByName(by)
       ns.Print("Item Tracker: " .. ((okI and (link or name)) or ("item " .. id)) .. " is " .. m(price) .. ", under your alert of " .. m(s.alert) .. "."
@@ -944,15 +967,22 @@ function AH.ShopRemove(id)
 end
 function AH.Have(id)
   local f = (C_Item and C_Item.GetItemCount) or GetItemCount
-  return (f and ok(f, id, true)) or 0
+  return (f and ok(f, AH.ItemOf(id), true)) or 0
 end
 -- a shopping entry as a listing request (commodity or not, from the item itself)
 function AH.ShopReq(s)
+  local id, suffix = s.id, nil
+  if ns.Market and ns.Market.Split then id, suffix = ns.Market.Split(s.id) end
   local commodity = true
-  local okI, _, _, _, _, _, _, _, stack = pcall(C_Item.GetItemInfo, s.id)
+  local okI, _, _, _, ilvl, _, _, _, stack = pcall(C_Item.GetItemInfo, id)
   if okI and type(stack) == "number" and stack <= 1 then commodity = false end
-  if C_Item.IsEquippableItem and ok(C_Item.IsEquippableItem, s.id) then commodity = false end
-  return { key = commodity and s.id or (s.id .. ":0:0"), itemID = s.id, commodity = commodity, itemKey = (not commodity) and C_AuctionHouse.MakeItemKey(s.id) or nil }
+  if C_Item.IsEquippableItem and ok(C_Item.IsEquippableItem, id) then commodity = false end
+  if suffix then
+    -- (1.4.83) "… of the Tiger": that suffix only
+    local ik = C_AuctionHouse.MakeItemKey(id, (okI and tonumber(ilvl)) or 0, suffix)
+    return { key = AH.KeyOf(ik, false, id), itemID = id, commodity = false, itemKey = ik }
+  end
+  return { key = commodity and id or (id .. ":0:0"), itemID = id, commodity = commodity, itemKey = (not commodity) and C_AuctionHouse.MakeItemKey(id) or nil }
 end
 
 ---------------------------------------------------------------------------

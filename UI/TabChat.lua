@@ -88,12 +88,16 @@ function ns.SceneLine(it, who)
     for _, r in ipairs(res) do
       -- (1.4.30) an item the game hasn't loaded yet still gets a real (clickable) link; the line is
       -- redrawn in the item's quality colour as soon as the game has it
-      local name = ns.ItemLink(r.id)
+      -- (1.4.83) a suffix ("… of the Tiger") links that exact item
+      local base, suf = r.id, nil
+      if M and M.Split then base, suf = M.Split(r.id) end
+      local name = suf and M.LinkOf(r.id) or (not suf and ns.ItemLink(r.id)) or nil
       if not name then
-        name = "|cffffffff|Hitem:" .. r.id .. "::::::::::::::|h[" .. (r.name ~= "" and r.name or ("item " .. r.id)) .. "]|h|r"
+        local str = suf and ("item:" .. base .. ":0:0:0:0:0:" .. suf) or ("item:" .. base .. "::::::::::::::")
+        name = "|cffffffff|H" .. str .. "|h[" .. (r.name ~= "" and r.name or ("item " .. base)) .. "]|h|r"
         ns.pendingItemLines = ns.pendingItemLines or {}
-        ns.pendingItemLines[r.id] = true
-        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, r.id) end
+        ns.pendingItemLines[base] = true
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, base) end
       end
       -- (1.4.78) who scanned it, by their alias when the gang knows the character
       local by = r.by
