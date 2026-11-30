@@ -114,15 +114,22 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
     return ns.db.chart
   end
   local drawGraph
+  local G = { series = {}, highlight = nil }
   local seg = UI.Seg(graphPage, { { "By date", "When each level came" }, { "By time played", "Hours played at each level: everyone starts at 0, the steepest line levelled fastest" } },
-    function() return cs().mode end, function(i) cs().mode = i drawGraph() end, 24)
+    function() return cs().mode end, function(i) cs().mode = i G.view = { 0, 1 } drawGraph() end, 24)
   seg:SetPoint("TOPLEFT", 0, 0)
   local alts = UI.Check(graphPage, "Alts too", function() return cs().alts end, function(v) cs().alts = v drawGraph() end)
   alts:SetWidth(110)
   alts:SetPoint("LEFT", seg, "RIGHT", 16, 0)
   local hint = UI.Text(graphPage, 11, nil, C.dim)
   hint:SetPoint("LEFT", alts, "RIGHT", 4, 0)
-  hint:SetText("Click a name below to hide or show it")
+  hint:SetText("Click a name below to hide or show it · wheel to zoom, drag to move")
+  local zoomBtn = UI.Button(graphPage, 90, 22, "Reset zoom", "mkSec", function()
+    G.view = { 0, 1 }
+    drawGraph()
+  end)
+  zoomBtn:SetPoint("TOPRIGHT", 0, -1)
+  zoomBtn:Hide()
 
   local graph = UI.Panel(graphPage, C.card, C.line, false)
   graph:SetPoint("TOPLEFT", 0, -32)
@@ -177,11 +184,15 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
 
   -- one set of line segments per person, so a whole line can be highlighted on hover (1.1.0)
   local seriesLines = {}
+  -- (1.4.82) lines are drawn on a layer clipped to the chart, so a zoomed line stops at the edge
+  plot:SetClipsChildren(true)
+  local clip = CreateFrame("Frame", nil, plot)
+  clip:SetAllPoints()
   local function getLine(si, i)
     seriesLines[si] = seriesLines[si] or {}
     local ln = seriesLines[si][i]
     if not ln then
-      ln = plot:CreateLine(nil, "ARTWORK")
+      ln = clip:CreateLine(nil, "ARTWORK")
       ln:SetThickness(2)
       seriesLines[si][i] = ln
     end
@@ -191,7 +202,7 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
   local function getDot(i)
     local d = dots[i]
     if not d then
-      d = plot:CreateTexture(nil, "OVERLAY")
+      d = clip:CreateTexture(nil, "OVERLAY")
       d:SetTexture(ns.TEX .. "Circle")
       d:SetSize(7, 7)
       dots[i] = d
@@ -229,7 +240,6 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
     return out
   end
 
-  local G = { series = {}, highlight = nil }
   local function paintHighlight()
     for si, s in ipairs(G.series) do
       local on = not G.highlight or G.highlight == si
@@ -244,6 +254,7 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
     end
   end
 
+  local levelAt
   local function hoursText(sec) return tostring(math.floor(sec / 3600 + 0.5)) .. " h" end
 
   drawGraph = function()
@@ -289,12 +300,13 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
         end
       end
     end
-    -- the legend: everyone, hidden ones struck through
+    -- the legend: everyone, hidden ones struck through; (1.4.82) names flow one after another and
+    -- wrap to the next row when the row is full (fixed columns let long alt names run into each other)
+    local rowW = graphPage:GetWidth()
+    if not rowW or rowW <= 0 then rowW = 900 end
+    local lx, lrow = 0, 0
     for i, s in ipairs(all) do
       local lg = legend[i]
-      lg:ClearAllPoints()
-      local col, row = (i - 1) % 6, math.floor((i - 1) / 6)
-      lg:SetPoint("BOTTOMLEFT", graphPage, "BOTTOMLEFT", col * 132, 38 - row * 18)
       local hx = string.format("%02X%02X%02X", math.floor(s.r * 255), math.floor(s.g * 255), math.floor(s.b * 255))
       local name = s.alt and ((s.c.name or "?") .. " (" .. (ns:PersonAlias(s.p) or ns:PersonFirst(s.p)) .. ")") or (ns:PersonAlias(s.p) or ns:PersonFirst(s.p))
       local nowL = math.max(s.pts[#s.pts].l, tonumber(s.c.level) or 0)
@@ -302,7 +314,12 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       if s.hidden then lg.t:SetText(ns.Colorize(mark .. " " .. name .. "  " .. nowL, C.dim))
       else lg.t:SetText(ns.Colorize(mark .. " " .. name .. "  " .. nowL, hx)) end
       if lg.t.SetStrikethrough then pcall(lg.t.SetStrikethrough, lg.t, s.hidden) end
-      lg:SetWidth(math.min(128, math.ceil(lg.t:GetStringWidth()) + 4))
+      local w = math.ceil(lg.t:GetStringWidth()) + 4
+      lg:SetWidth(w)
+      if lx > 0 and lx + w > rowW then lx, lrow = 0, lrow + 1 end
+      lg:ClearAllPoints()
+      lg:SetPoint("BOTTOMLEFT", graphPage, "BOTTOMLEFT", lx, 38 - lrow * 18)
+      lx = lx + w + 18
       lg.key = s.key
       lg:Show()
       s.legend = lg
@@ -315,49 +332,83 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       return
     end
     graphEmpty:Hide()
-    local xMin, lMin, lMax, xMax = nil, 60, 1, nil
+    local xMin, xMax = nil, nil
     for _, s in ipairs(shown) do
       s.nowL = math.max(s.pts[#s.pts].l, tonumber(s.c.level) or 0)
       for _, h in ipairs(s.pts) do
         if not xMin or h.x < xMin then xMin = h.x end
-        if h.l < lMin then lMin = h.l end
       end
-      if s.nowL > lMax then lMax = s.nowL end
       -- the line goes on to now (date) or to the hours played now
       local endX = played and math.max(s.pts[#s.pts].x, tonumber(s.c.played) or 0) or ns.Now()
       s.endX = endX
       if not xMax or endX > xMax then xMax = endX end
+      local pts = {}
+      for _, h in ipairs(s.pts) do pts[#pts + 1] = h end
+      pts[#pts + 1] = { x = endX, l = s.nowL, t = ns.Now() }
+      s.draw = pts
     end
     if played then xMin = 0 end
-    lMin = math.max(1, math.floor((lMin - 1) / 10) * 10)
-    lMax = math.min(60, math.ceil(lMax / 10) * 10)
-    if lMax <= lMin then lMax = lMin + 10 end
+    if xMax - xMin < 3600 then xMin = xMax - 3600 end
+    -- (1.4.82) zoom: the part of the time you're looking at; the levels fit what's in it
+    local span = xMax - xMin
+    G.view = G.view or { 0, 1 }
+    local vMin, vMax = xMin + G.view[1] * span, xMin + G.view[2] * span
+    local zoomed = G.view[1] > 0.0001 or G.view[2] < 0.9999
+    zoomBtn:SetShown(zoomed)
+    local lMin, lMax = 60, 1
+    for _, s in ipairs(shown) do
+      for _, h in ipairs(s.draw) do
+        if h.x >= vMin and h.x <= vMax then
+          if h.l < lMin then lMin = h.l end
+          if h.l > lMax then lMax = h.l end
+        end
+      end
+      for _, edge in ipairs({ vMin, vMax }) do
+        local l = levelAt(s, edge)
+        if l then
+          if l < lMin then lMin = l end
+          if l > lMax then lMax = l end
+        end
+      end
+    end
+    if lMax < lMin then lMin, lMax = 1, 60 end
+    local lStep = 10
+    if zoomed then
+      lStep = math.max(1, ns.MarketAxis and ns.MarketAxis.NiceStep(math.max(1, lMax - lMin), 5) or 5)
+      lMin = math.max(1, math.floor(lMin / lStep) * lStep)
+      lMax = math.min(60, math.ceil(lMax / lStep) * lStep)
+    else
+      lMin = math.max(1, math.floor((lMin - 1) / 10) * 10)
+      lMax = math.min(60, math.ceil(lMax / 10) * 10)
+    end
+    if lMax <= lMin then lMax = lMin + lStep end
     local W, H = plot:GetWidth(), plot:GetHeight()
     if W <= 0 then W = 380 end
     if H <= 0 then H = 280 end
-    if xMax - xMin < 3600 then xMin = xMax - 3600 end
     if played then
       -- round hours along the bottom
       xStart:SetText("") xEnd:SetText("")
-      local step = (ns.MarketAxis and ns.MarketAxis.NiceStep((xMax - xMin) / 3600, 6) or 10) * 3600
+      local step = (ns.MarketAxis and ns.MarketAxis.NiceStep((vMax - vMin) / 3600, 6) or 10) * 3600
       local i = 0
-      for v = 0, xMax, step do
+      for v = math.ceil(vMin / step) * step, vMax, step do
         i = i + 1
         if i > #xTicks then break end
         local t = xTicks[i]
         t:ClearAllPoints()
-        t:SetPoint("TOP", plot, "BOTTOMLEFT", (v - xMin) / (xMax - xMin) * W, -6)
+        t:SetPoint("TOP", plot, "BOTTOMLEFT", (v - vMin) / (vMax - vMin) * W, -6)
         t:SetText(hoursText(v))
         t:Show()
       end
     else
-      xStart:SetText(date("%d.%m", xMin))
-      xEnd:SetText("now")
+      local fmt = (vMax - vMin) < 3 * 86400 and "%d.%m %H:%M" or "%d.%m"
+      xStart:SetText(date(fmt, vMin))
+      xEnd:SetText(G.view[2] >= 0.9999 and "now" or date(fmt, vMax))
     end
-    G.xMin, G.xMax, G.lMin, G.lMax, G.W, G.H, G.played = xMin, xMax, lMin, lMax, W, H, played
-    -- rutenett for hvert 10. level
+    G.xMin, G.xMax, G.lMin, G.lMax, G.W, G.H, G.played = vMin, vMax, lMin, lMax, W, H, played
+    G.fullMin, G.fullMax = xMin, xMax
+    -- rutenett for hvert 10. level (zoomed: rounder steps that fit)
     local gi = 0
-    for lv = lMin, lMax, 10 do
+    for lv = lMin, lMax, lStep do
       gi = gi + 1
       if gi <= 7 then
         local y = (lv - lMin) / (lMax - lMin) * H
@@ -372,18 +423,17 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       end
     end
     for i = gi + 1, 7 do gridLines[i]:Hide() gridLabels[i]:Hide() end
-    local function X(x) return (x - xMin) / (xMax - xMin) * W end
+    local function X(x) return (x - vMin) / (vMax - vMin) * W end
     local function Y(l) return (l - lMin) / (lMax - lMin) * H end
     for si, s in ipairs(shown) do
-      local pts = {}
-      for _, h in ipairs(s.pts) do pts[#pts + 1] = h end
-      pts[#pts + 1] = { x = s.endX, l = s.nowL, t = ns.Now() }
-      s.draw = pts
+      local pts = s.draw
       local n = 0
       for i = 1, #pts - 1 do
         local a, bpt = pts[i], pts[i + 1]
         local ax, ay, bx, by = X(a.x), Y(a.l), X(bpt.x), Y(bpt.l)
-        if s.alt then
+        if bpt.x < vMin or a.x > vMax then
+          -- outside the zoomed part: nothing to draw
+        elseif s.alt then
           -- dashed: 6 px on, 4 px off along the segment
           local len = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
           local d = 0
@@ -408,7 +458,7 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       local d = getDot(si)
       d:ClearAllPoints()
       d:SetPoint("CENTER", plot, "BOTTOMLEFT", X(s.endX), Y(s.nowL))
-      d:Show()
+      d:SetShown(s.endX >= vMin and s.endX <= vMax)
       s.dot = d
     end
     G.series = shown
@@ -418,7 +468,7 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
   tab.chart = { legend = legend, G = G, ticks = xTicks, draw = function() drawGraph() end, empty = graphEmpty }
 
   -- level of a series at x (straight line between dings, like the drawing)
-  local function levelAt(s, x)
+  levelAt = function(s, x)
     local pts = s.draw
     if not pts or x < pts[1].x then return nil end
     for i = 1, #pts - 1 do
@@ -433,7 +483,52 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
 
   -- hover: the line nearest the cursor lights up, the rest fade, and a tooltip says who and when
   plot:EnableMouse(true)
+  -- (1.4.82) zoom: the wheel zooms in and out where the mouse is; drag sideways to move
+  local function cursorX(self)
+    local cx = GetCursorPosition()
+    return cx / self:GetEffectiveScale() - (self:GetLeft() or 0)
+  end
+  function G.Zoom(f, delta)
+    G.view = G.view or { 0, 1 }
+    local a, b = G.view[1], G.view[2]
+    local span = b - a
+    local ns2 = math.max(0.02, math.min(1, span * (delta > 0 and 0.75 or 1 / 0.75)))
+    local c = a + f * span
+    a = c - f * ns2
+    if a < 0 then a = 0 end
+    if a + ns2 > 1 then a = 1 - ns2 end
+    G.view = { a, a + ns2 }
+    drawGraph()
+  end
+  function G.Pan(a0, b0, dxFrac)
+    local span = b0 - a0
+    local a = math.max(0, math.min(1 - span, a0 - dxFrac * span))
+    G.view = { a, a + span }
+    drawGraph()
+  end
+  plot:EnableMouseWheel(true)
+  plot:SetScript("OnMouseWheel", function(self, delta)
+    if not G.W or #G.series == 0 then return end
+    G.Zoom(math.max(0, math.min(1, cursorX(self) / G.W)), delta)
+  end)
+  plot:SetScript("OnMouseDown", function(self, btn)
+    if btn == "LeftButton" and G.view and (G.view[2] - G.view[1]) < 0.999 then
+      G.drag = { x = cursorX(self), a = G.view[1], b = G.view[2], moved = 0 }
+    end
+  end)
+  plot:SetScript("OnMouseUp", function() G.drag = nil end)
   plot:SetScript("OnUpdate", function(self)
+    if G.drag then
+      if not IsMouseButtonDown or not IsMouseButtonDown("LeftButton") then G.drag = nil
+      else
+        local dx = cursorX(self) - G.drag.x
+        if math.abs(dx - G.drag.moved) >= 2 and G.W then
+          G.drag.moved = dx
+          G.Pan(G.drag.a, G.drag.b, dx / G.W)
+        end
+        return
+      end
+    end
     if not self:IsMouseOver() or #G.series == 0 or not G.W then
       if G.highlight then G.highlight = nil paintHighlight() hoverDot:Hide() GameTooltip:Hide() end
       return
