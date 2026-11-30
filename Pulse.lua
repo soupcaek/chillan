@@ -276,10 +276,15 @@ local function lootSource()
   if not okN or type(n) ~= "number" or ns.isSecret(n) then return nil end
   for slot = 1, n do
     local ok, guid = pcall(GetLootSourceInfo, slot)
-    if ok and type(guid) == "string" and not ns.isSecret(guid) and guid ~= "" then return guid end
+    if ok and type(guid) == "string" and not ns.isSecret(guid) and guid ~= "" then
+      -- (1.4.83) only a world object (a vein, a herb) or a creature (skinning) names one node; any
+      -- other id (the same for every loot) made every vein count as the first one
+      if guid:find("^GameObject%-") or guid:find("^Creature%-") then return guid, guid end
+      return nil, guid
+    end
   end
 end
-function P:CountNode(guid)
+function P:CountNode(guid, raw)
   local now = GetTime()
   local x, y = here()
   local same
@@ -288,8 +293,15 @@ function P:CountNode(guid)
     same = self.seenNodes[guid] ~= nil and now - self.seenNodes[guid] < 600
     self.seenNodes[guid] = now
   else
+    -- no id: the same spot (a couple of yards) within 20 s is the same node
     same = lastNode.t > 0 and now - lastNode.t < 20 and x and lastNode.x
-      and math.abs(x - lastNode.x) < 0.002 and math.abs(y - lastNode.y) < 0.002
+      and math.abs(x - lastNode.x) < 0.0006 and math.abs(y - lastNode.y) < 0.0006
+  end
+  -- (1.4.83) the last 20 gathers, to see what the game sent when a count looks wrong
+  if ns.db then
+    ns.db.gatherLog = ns.db.gatherLog or {}
+    ns.PushCapped(ns.db.gatherLog, { t = ns.Now(), id = tostring(raw or guid or "-"), x = x and math.floor(x * 10000) or nil,
+      y = y and math.floor(y * 10000) or nil, counted = not same }, 20)
   end
   lastNode.guid, lastNode.t, lastNode.x, lastNode.y = guid, now, x, y
   if same then return false end
@@ -299,15 +311,28 @@ function P:CountNode(guid)
   ns:Fire("PULSE")
   return true
 end
+-- (1.4.83) the cast and the loot window can come in either order: the loot first is kept a moment
+local lootSeen
 ns:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
   if unit == "player" and P.IsGatherSpell(spellID) then
     gatherUntil = GetTime() + 8
-    if P:Mode() == "world" then castPending = true end
+    if P:Mode() ~= "world" then return end
+    if lootSeen and GetTime() - lootSeen.at < 2 then
+      local l = lootSeen
+      lootSeen = nil
+      P:CountNode(l.guid, l.raw)
+    else
+      castPending = true
+    end
   end
 end)
 -- the loot window from a node stays open while you take the items; keep the window open with it
 ns:On("LOOT_OPENED", function()
   if GetTime() < gatherUntil then gatherUntil = GetTime() + 8 end
+  if not castPending then
+    local guid, raw = lootSource()
+    lootSeen = { at = GetTime(), guid = guid, raw = raw }
+  end
   if castPending then
     castPending = false
     P:CountNode(lootSource())

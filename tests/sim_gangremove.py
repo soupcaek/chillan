@@ -74,6 +74,17 @@ ADDON_NS.Pulse.sess.gather = nil
 FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575) FIRE("LOOT_OPENED")
 FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575) FIRE("LOOT_OPENED")""")
 check("no source: 2 loots in a row = 1 node", L.eval("ADDON_NS.Pulse.sess.gather and ADDON_NS.Pulse.sess.gather.nodes") == 1)
+# the same non-node id on every loot (what the game seems to send): three veins half a minute apart = 3
+L.execute("""GetLootSourceInfo = function() return "Item-0-0-0-123", 1 end
+ADDON_NS.Pulse.sess.gather = nil""")
+for _ in range(3):
+    A[1].ADVANCE(30)
+    L.execute('FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575) FIRE("LOOT_OPENED")')
+check("same odd id, 3 veins = 3 nodes (" + str(L.eval("ADDON_NS.Pulse.sess.gather.nodes")) + ")", L.eval("ADDON_NS.Pulse.sess.gather.nodes") == 3)
+# loot window first, then the cast
+A[1].ADVANCE(30)
+L.execute('ADDON_NS.Pulse.sess.gather = nil GetLootSourceInfo = function() return "GameObject-0-1-2-3-4-7777", 1 end FIRE("LOOT_OPENED") FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575)')
+check("loot before the cast still counts", L.eval("ADDON_NS.Pulse.sess.gather and ADDON_NS.Pulse.sess.gather.nodes") == 1)
 for c, l in ((A, "A"), (B, "B"), (S, "S")): errors(c, l)
 print("FAILS:", fails) if fails else print("OK gang remove")
 assert not fails
