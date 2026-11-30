@@ -118,6 +118,9 @@ function Comm:RefreshChannelId()
   local id = GetChannelName(name)
   self.chanId = (id and id > 0) and id or nil
 end
+-- (1.4.83) channels moved (joined, left, swapped): the gang channel's number again
+ns:On("CHANNEL_UI_UPDATE", function() Comm:RefreshChannelId() end)
+ns:On("CHAT_MSG_CHANNEL_NOTICE", function() C_Timer.After(0.5, function() Comm:RefreshChannelId() end) end)
 
 -- Forever (fra 1.60.1) slipper ikke addon-meldinger gjennom egne kanaler: sendingen ser ut
 -- til å gå, men ingen får dem. Vi bruker derfor kanalen bare når noen faktisk har sagt fra
@@ -429,6 +432,13 @@ local function trySend(item)
     if r and r.noWhisper and (ns.Now() - r.noWhisper) < 600 then return false, true end
     -- prøv navnet uten realm hvis det fullstendige navnet ikke ble funnet
     if r and r.whisperAs then target = r.whisperAs end
+  end
+  -- (1.4.83) the gang channel's number looked up now, by its name: a stored number can belong to
+  -- another channel after channels swap places (it went to General: "not permitted in this channel")
+  if item.chatType == "CHANNEL" then
+    Comm:RefreshChannelId()
+    if not Comm.chanId then return false, true end
+    target = tostring(Comm.chanId)
   end
   local fn = item.logged and C_ChatInfo.SendAddonMessageLogged or C_ChatInfo.SendAddonMessage
   if not fn then fn = C_ChatInfo.SendAddonMessage end

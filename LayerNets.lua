@@ -180,7 +180,11 @@ ns:On("CHAT_MSG_CHANNEL_NOTICE", function(kind, _, _, _, _, _, _, index, base)
   if not (C_ChatInfo and C_ChatInfo.SwapChatChannelsByChannelIndex) or locked() then return end
   local lowest
   for _, id in ipairs(ourIds()) do if id < index and (not lowest or id < lowest) then lowest = id end end
-  if lowest then pcall(C_ChatInfo.SwapChatChannelsByChannelIndex, lowest, index) end
+  if lowest then
+    pcall(C_ChatInfo.SwapChatChannelsByChannelIndex, lowest, index)
+    -- (1.4.83) the gang channel may have moved: its number again right away
+    if ns.Comm and ns.Comm.RefreshChannelId then ns.Comm:RefreshChannelId() end
+  end
 end)
 local function leaveOwned(owner, keep)
   for name, by in pairs(N.channels) do
