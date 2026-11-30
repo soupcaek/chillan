@@ -2,6 +2,10 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.83", date = "30.11", items = {
+    "Fix: after channels swapped places, Chillan's hidden messages went to General (\"not permitted in this channel\" spam)",
+    "Market: random-suffix items (of the Tiger, of the Bear …) get their own prices, links, tracking and tooltips",
+    "Nodes: veins counted correctly, one per node" } },
   { v = "1.4.82", date = "30.11", items = {
     "Boss kills seen from every sign (encounter, death lines, unit deaths, a dead boss on your target or nameplates); bosses without an encounter (Solakar, Goraluk, Gyth, Jed …) now count",
     "Level chart: By time played (hours), Alts too, click names to hide, zoom with the mouse wheel and drag; the whole gang fits (up to 18 lines)",
