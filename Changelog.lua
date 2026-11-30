@@ -2,6 +2,14 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.82", date = "30.11", items = {
+    "Boss kills seen from every sign (encounter, death lines, unit deaths, a dead boss on your target or nameplates); bosses without an encounter (Solakar, Goraluk, Gyth, Jed …) now count",
+    "Level chart: By time played (hours), Alts too, click names to hide, zoom with the mouse wheel and drag; the whole gang fits (up to 18 lines)",
+    "Market: suggestions from the auction house as you type in Item Tracker and Buy",
+    "Gang admin can remove a player (they type the gang code again to come back)",
+    "Pulse hover card grows out of the Pulse box (feed and Watching); right-click opens the player page",
+    "Nodes: counted once per node, with a × to reset",
+    "Fixes: item tooltip fits Chillan's lines, Home card stays inside the window, boss list tooltip only bosses" } },
   { v = "1.4.81", date = "29.11", items = {
     "Dungeon lines: the gang in the same group shares one line, during the run and at the end (with the longest time)",
     "Inside dungeons only one of the group posts the run's lines, even though the game hides party names there",
