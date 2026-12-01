@@ -283,6 +283,23 @@ end
 local function show(entry) return (tostring(entry):gsub("^%?", ""):match("^[^|]+")) end
 local function optional(entry) return tostring(entry):sub(1, 1) == "?" end
 
+-- (1.4.86) a rare (an optional boss in the dungeon's list): no encounter, so the kill is seen
+-- other ways (its nameplate going, its corpse, its loot)
+function B.IsRare(instance, name)
+  local entry = B.Entry(instance)
+  if not entry or type(name) ~= "string" then return false end
+  local lists = {}
+  if entry.wings then for _, w in ipairs(entry.wings) do lists[#lists + 1] = w.list end
+  elseif entry.list then lists[1] = entry.list
+  elseif entry[1] then lists[1] = entry end
+  for _, l in ipairs(lists) do
+    for _, b in ipairs(l or {}) do
+      if optional(b) and B.Same(b, name) then return true end
+    end
+  end
+  return false
+end
+
 -- the game's encounter journal, when it has the instance (cached per instance)
 local ejCache = {}
 local function fromJournal()

@@ -494,9 +494,11 @@ end
 local function checkDead(u, dyingNow)
   local name = bossOfUnit(u)
   if not name or run.killed[name] then return end
-  -- seen in this fight, or (a hidden party kill just now) something died this very moment in combat
+  -- seen in this fight, or (a hidden party kill just now) something died this very moment in combat.
+  -- (1.4.86) A rare needn't be: it has no encounter, and its corpse in this instance is this run's.
   local fresh = X.engagedAt[name] or (dyingNow and X.combatAt)
-  if not fresh then return end
+  local rare = ns.Bosses.IsRare and ns.Bosses.IsRare(run.name, name)
+  if not fresh and not rare then return end
   local okD, dead = pcall(UnitIsDead, u)
   if okD and dead == true then X:BossDown(name, nil, "seen") end
 end
@@ -518,6 +520,24 @@ local function noteEngaged(unit)
   local ok, inCombat = pcall(UnitAffectingCombat, unit)
   if ok and inCombat == true then X.engagedAt[name] = GetTime() end
 end
+-- (1.4.86) a nameplate goes when its unit dies: look at it one last time
+ns:On("NAME_PLATE_UNIT_REMOVED", function(unit)
+  if run and type(unit) == "string" and not ns.isSecret(unit) then pcall(checkDead, unit, true) end
+end)
+-- (1.4.86) looting a rare's corpse: the loot says which creature it came from
+local function rareFromLoot()
+  if not run or not GetLootSourceInfo or not GetNumLootItems then return end
+  local okN, n = pcall(GetNumLootItems)
+  if not okN or type(n) ~= "number" then return end
+  for slot = 1, n do
+    local ok, guid = pcall(GetLootSourceInfo, slot)
+    local npc = ok and npcOf(guid)
+    local name = npc and ns.BOSS_NPC and ns.BOSS_NPC[npc]
+    if name and not run.killed[name] and ns.Bosses.IsRare(run.name, name) then X:BossDown(name, nil, "loot") end
+  end
+end
+ns:On("LOOT_READY", function() pcall(rareFromLoot) end)
+ns:On("LOOT_OPENED", function() pcall(rareFromLoot) end)
 for _, ev in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "UNIT_TARGET" }) do
   ns:On(ev, function(unit)
     if ev == "PLAYER_TARGET_CHANGED" then unit = "target" elseif ev == "UPDATE_MOUSEOVER_UNIT" then unit = "mouseover" end
