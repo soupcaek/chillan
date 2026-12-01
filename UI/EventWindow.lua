@@ -695,7 +695,7 @@ function E:HereSwitch()
   if not b then return end
   local m = ns.Pulse and ns.Pulse.Mode and ns.Pulse:Mode()
   local inside = m == "dungeon" or m == "raid"
-  b.t:SetText(ns.db.settings.feedHere and "dungeon only ▾" or "all ▾")
+  b.t:SetText(ns.db.settings.feedHere and "dungeon only ▼" or "all ▼")
   b:SetShown(self.feedCardOn and inside and self.frame:IsShown() and not ns.db.settings.evMin and true or false)
 end
 

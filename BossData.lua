@@ -395,10 +395,11 @@ ns.BOSS_DATA = {
       { "Balzaphon", opt = true },
     } },
     { name = "Service Entrance", bosses = {
-      { "Magistrate Barthilas", enc = { 482 } },
+      -- (1.4.85) the order you meet them: Barthilas waits just before Ramstein
       { "Baroness Anastari", enc = { 479 } },
       { "Nerub'enkan", enc = { 480 } },
       { "Maleki the Pallid", enc = { 481 } },
+      { "Magistrate Barthilas", enc = { 482 } },
       { "Ramstein the Gorger", enc = { 483 } },
       { "Baron Rivendare", enc = { 484 } },
     } },

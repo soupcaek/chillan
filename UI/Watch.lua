@@ -85,7 +85,7 @@ function W:Menu(anchor)
   items[#items + 1] = { text = "Hide the Watching box", color = C.dim, func = function()
     ns.db.settings.watchStrip = false
     if ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
-    ns.Print("Watching is hidden. Bring it back with ⋯ › Show the Watching strip.")
+    ns.Print("Watching is hidden. Bring it back with … › Show the Watching strip.")
   end }
   UI.Menu(anchor, items, true)
 end

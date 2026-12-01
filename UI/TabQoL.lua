@@ -54,7 +54,7 @@ local CARDS = {
   { col = 2, title = "Loot rolls", icon = "Star", desc = "/chill rolls shows the last 5 · /chill need shows a test", items = {
     { "Loot rolls under Pulse", "lootRolls", "One row per item under Pulse while it's rolled for. Hover a row for who picked what.", subs = {
       { "Also in raids and battlegrounds", "lootRollsBig", "Shows the rows in groups bigger than five too." },
-      { "Keep finished rows", "lootRollsKeep", "A finished row stays until you close it with the ✕." },
+      { "Keep finished rows", "lootRollsKeep", "A finished row stays until you close it with the ×." },
     } },
   } },
   -- (1.4.76) the dungeon card under Pulse

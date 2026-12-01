@@ -645,7 +645,8 @@ function N:DungeonRows(f, r, pr, rows)
   if (r.deaths or 0) > 0 then
     local most, mostN = nil, 0
     for name, k in pairs(r.deathsBy or {}) do if k > mostN then most, mostN = name, k end end
-    chips[#chips + 1] = { text = "☠ " .. ns.Plural(r.deaths, "death") .. ((most and r.deaths > 1) and (" · " .. most) or ""), color = C.red }
+    -- (1.4.85) the game's font has no ☠: Chillan's own skull icon
+    chips[#chips + 1] = { text = UI.InlineIcon("Skull", C.red, 10) .. " " .. ns.Plural(r.deaths, "death") .. ((most and r.deaths > 1) and (" · " .. most) or ""), color = C.red }
   end
   if (r.wipes or 0) > 0 then chips[#chips + 1] = { text = ns.Plural(r.wipes, "wipe"), color = C.red } end
   local el = ns.Now() - r.start

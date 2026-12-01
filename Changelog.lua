@@ -66,7 +66,7 @@ ns.CHANGELOG = {
   { v = "1.4.75", date = "26.11", items = {
     "Hover card: an Invite button beside Whisper (while they're online)",
     "Gang chat: type /roll (or /roll 50, /roll 10-20) in Pulse's write box and the gang sees your roll",
-    "Watching: the + / – menu can hide the whole box; ⋯ › Show the Watching strip brings it back",
+    "Watching: the + / – menu can hide the whole box; … › Show the Watching strip brings it back",
     "Loot rolls: bigger item icons, and the winner's name in their class colour",
     "No \"Friend nearby\" popup while you're in a group, and no map pins for people in your group (the game's own dots are live)" } },
   { v = "1.4.74", date = "26.11", items = {
@@ -116,12 +116,12 @@ ns.CHANGELOG = {
     "Progress: the day chart never grows into a wall of bar on a tall window, the top list shows as many people as fit, and the Table page's side cards have title strips",
     "The title row no longer ends with a stray dot after \"update available\"" } },
   { v = "1.4.68", date = "25.11", items = {
-    "Pulse: the write box says \"Click to write to the gang\" (Enter opens the game's own chat), the emote star opens the picker again, the layer box says \"Swap\" with \"layer · 10 left\" under it, and the menu button is a plain ⋯",
+    "Pulse: the write box says \"Click to write to the gang\" (Enter opens the game's own chat), the emote star opens the picker again, the layer box says \"Swap\" with \"layer · 10 left\" under it, and the menu button is a plain …",
     "Stay open in combat (the pin) is on for everyone again",
     "Battlegrounds: tower and graveyard bars fill up as the capture gets closer. Alterac Valley: the faction sits in the card's title, the bar line keeps just the standing and numbers",
     "Gang › Friends: no coordinates; the place name ends with … before the watch eye. Died to: sort by Latest or Most kills. Crafters: one compact row per profession, everyone listed once (alts and second installs merged, best skill shown)",
     "Progress › Overview: room above the tallest bar, so its value no longer runs into the title. Trophies: \"Showing: name\", and no \"Also: …\" under each trophy. History: hover an unlocked trophy to see what it is",
-    "Switch rows: a long label ends with … before the ⓘ and the switch (Market › Auction house and sharing)" } },
+    "Switch rows: a long label ends with … before the (i) and the switch (Market › Auction house and sharing)" } },
   { v = "1.4.67", date = "25.11", items = {
     "Pulse as on the canvas: the rep (FROSTWOLF · FRIENDLY, 4 772 / 6 000, the rate per hour), Watching and the gang feed are each a card with a title strip; no faces in the header (hover it for who's online) and no session line (the boxes above already show it)",
     "Progress › Overview as on the canvas: your week as tiles, the week day by day (online time, levels, gold or kills), the top five this week and this week's titles. The sortable table and the challenge cards moved to their own page, Table",
@@ -130,7 +130,7 @@ ns.CHANGELOG = {
   { v = "1.4.66", date = "25.11", items = {
     "Crisp edges everywhere: every border is exactly one screen pixel and the rounded corners are drawn pixel by pixel, so buttons and panels no longer look cut off at the corners. Windows snap to whole pixels after a drag or resize",
     "On/off switches as on the canvas: a round track with the knob on top (it was hidden, so they showed as plain blocks)",
-    "Panels, inputs, choice bars and the ⓘ use the Kit sizes from the canvas. /chill kit shows every building block side by side",
+    "Panels, inputs, choice bars and the (i) use the Kit sizes from the canvas. /chill kit shows every building block side by side",
     "Settings: the groups on the right show again (the right side was empty)",
     "Main window: no empty band on pages without sub-pages, and pages are cut to the window, so nothing spills past the footer when it's smaller",
     "Battlegrounds: the flag timers count down every second again, and click-to-target works. The game refused how the click buttons were placed, which also stopped the panel from redrawing between events",
@@ -144,7 +144,7 @@ ns.CHANGELOG = {
   { v = "1.4.64", date = "25.11", items = {
     "The Market look everywhere: every button has a real border, cards have crisper edges, checkboxes are on/off switches, and choices are choice bars. Built from your theme's own colours, with your accent (theme or class) as the highlight everywhere, the Market too; gold is kept for money",
     "Main window: the section you're in has an accent underline, and its pages are one choice bar on a darker band",
-    "Settings rebuilt: a side list of groups (Your gang, Appearance, Windows, Notifications, Quiet, Map & radar, Layer hop, Market) with a search box; each group in panels, switches with an ⓘ for the explanation, Popups how many / where as choice bars",
+    "Settings rebuilt: a side list of groups (Your gang, Appearance, Windows, Notifications, Quiet, Map & radar, Layer hop, Market) with a search box; each group in panels, switches with an (i) for the explanation, Popups how many / where as choice bars",
     "Friends: the filters as one choice bar, the members in a Gang panel with striped rows",
     "Pulse window: a thin accent edge on the first box. Popups: the accent edge on free-floating toasts too" } },
   { v = "1.4.63", date = "25.11", items = {
@@ -163,7 +163,7 @@ ns.CHANGELOG = {
     "Shopping is now Wishlist, with a price graph (7, 14 or 30 days) of the row you pick: low, high, average and trend",
     "Price history: Chillan keeps one price per item per day from every scan, yours and the gang's (14 days, 30 for your wishlist). Any item's graph: /chill price <name>, or Alt-click an item",
     "Buy: \"vs gang price\" compares with the price before your own search (it read 0 % everywhere), and a new search clears the old item",
-    "The ⓘ markers show their i again. The rep box's hover names the faction: \"Frostwolf Clan · +200 this session · 181 per hour\"" } },
+    "The (i) markers show their i again. The rep box's hover names the faction: \"Frostwolf Clan · +200 this session · 181 per hour\"" } },
   { v = "1.4.58", date = "25.11", items = {
     "Flag rows (Darkspear Islands and Warsong Gulch): the side in its colour as the headline – \"Alliance has the flag\", \"Alliance has our flag\" – then the carrier's name, or the game's own line (\"Nunte Aor has taken the flag!\") when the game keeps the name from addons, then where and how long: \"near Cove · held 0:42\". No more \"near near\"",
     "Darkspear Islands: bases read from the map's own labels (Neutral, Contested, Horde/Alliance Controlled) and Forever's own icon numbers, so a neutral Tower or Cove no longer shows as Horde's. The centre flag is \"in the middle\" whenever its map point is back",
@@ -384,7 +384,7 @@ ns.CHANGELOG = {
     "Watching: keep an eye on up to 4 friends right in the Gang pulse, under the Now card – online dot, name, level, where they are (zone, dungeon, \"dead\", or \"your layer\") and a thin bar for how far into the level they are",
     "Add someone: the Watch button on their person card, the eye on their Friends row, \"+ Watch someone\" in the strip, or Shift-click their name (Ctrl-click now pins the profile card)",
     "Hover a watched friend for their card, click to whisper, × or right-click to stop watching. The row flashes once when they ding, die or loot an epic – no popup",
-    "Who you watch is yours only and kept between sessions. ⋯ → Show the Watching strip hides it",
+    "Who you watch is yours only and kept between sessions. … → Show the Watching strip hides it",
   } },
   { v = "1.2.1", date = "19.11", items = {
     "Layer hop leaves the group again: it now keeps trying every 2 s for half a minute (a fight, a loading screen or a leave the game ignored only delay it). Before, it tried once, and only in a group of two – so a host with another hopper in the group, or combat at that moment, left you stuck in the group",
@@ -462,7 +462,7 @@ ns.CHANGELOG = {
     "Top bar: the friends online as small overlapping dots and \"N online\" – hover for who, where, level and layer. The chip says your status, or the dungeon or battleground you're in",
     "Four fixed boxes under the bar. Open world: layer hop, XP/h, gold/h, time to next level. Dungeon: bosses, run time, XP this run, XP/h. Battleground: honor/h, kills, time in the BG, wins today",
     "The Now card under them: time to level with a bar, this session's quests, mobs and gold, and a warning when someone from \"Died to\" is near you. In a dungeon: loot this run, your bags and durability when they're low, and Ready check. In a battleground: kills, deaths, streak and today's honor",
-    "In combat the boxes and the card fold away so only the feed shows. The pin keeps them open. The ⋯ button has the feed filter, the mode lock, layout and settings",
+    "In combat the boxes and the card fold away so only the feed shows. The pin keeps them open. The … button has the feed filter, the mode lock, layout and settings",
     "The feed: kills or deaths by the same person within 15 minutes are one line that counts up, the earlier-today marker sits above the old lines, and more of the last 12 hours is shown",
     "Stats → Progress: hover a line to see who, the level and the date – the line lights up and the rest fade. Players of the same class get their own shade, and a character made again no longer draws a line going down",
   } },
