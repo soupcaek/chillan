@@ -103,8 +103,11 @@ function BS.Hide(f)
   for _, c in ipairs(f.chips) do c:Hide() end
 end
 
--- f.portData = { {name, killed, next, rare, secs, at}, … } (bosses in order, then the rares)
--- returns the new y
+-- f.portData = { {name, killed, rare, secs}, … } (bosses in order, then the rares)
+-- (1.4.86) no NEXT (skipped bosses made it wrong): every boss shown, wrapping onto more rows as the
+-- window's width needs; the rares in their own section under them; deaths and wipes as squares on
+-- the right of that section's title line. Returns the new y.
+local RSIZE = 26
 function BS.Place(f, y, pad)
   BS.Hide(f)
   local data = f.portData
@@ -112,46 +115,8 @@ function BS.Place(f, y, pad)
   local width = f:GetWidth() - 2 * pad
   local main, rares = {}, {}
   for _, b in ipairs(data) do if b.rare then rares[#rares + 1] = b else main[#main + 1] = b end end
-  local slot = SIZE + GAP
-  local fit = math.max(3, math.floor((width + GAP) / slot))
-  -- (1.4.84) the main bosses come first; rares only get the room that's left (killed ones first,
-  -- the rest as a purple "+N")
-  local mainRoom = #rares > 0 and math.min(#main, fit) or fit
-  if #rares > 0 and #main < fit then mainRoom = #main end
-  -- too many main bosses for one row: the done ones before the last two fold into "✓N", the end into "+N"
-  local first, last = 1, #main
-  if #main > mainRoom then
-    local nextAt = #main
-    for i, b in ipairs(main) do if b.next then nextAt = i break end end
-    local room = mainRoom - 1   -- one slot for "+N"
-    first = math.max(1, nextAt - 2)
-    if first > 1 then room = room - 1 end
-    last = math.min(#main, first + room - 1)
-    if last == #main then first = math.max(1, last - room + 1) end
-  end
-  local usedSlots = (last - first + 1) + (first > 1 and 1 or 0) + (last < #main and 1 or 0)
-  local rareSize = SIZE - 6
-  local leftW = width - usedSlots * slot - 8
-  local rareFit = math.max(0, math.floor((leftW + GAP) / (rareSize + GAP)))
-  local showR, hiddenR = {}, 0
-  if #rares > 0 then
-    table.sort(rares, function(a, b) return (a.killed and 1 or 0) > (b.killed and 1 or 0) end)
-    if #rares > rareFit then rareFit = math.max(0, rareFit - 1) end   -- room for "+N"
-    for i, r in ipairs(rares) do if i <= rareFit then showR[#showR + 1] = r else hiddenR = hiddenR + 1 end end
-  end
-  local x = pad
-  -- (1.4.85) more air: 6 px above the portraits, 12 below, 12 under NEXT
-  y = y - 4
-  local cy = y - SIZE / 2 - 2
-  if first > 1 then
-    f.portDone:ClearAllPoints()
-    f.portDone:SetPoint("LEFT", f, "TOPLEFT", x, cy)
-    f.portDone:SetText("✓" .. (first - 1))
-    f.portDone:Show()
-    x = x + math.max(SIZE, (f.portDone:GetStringWidth() or 20) + 4) + GAP
-  end
   local k = 0
-  local function put(b, size)
+  local function put(b, size, x, cy)
     k = k + 1
     local p = f.ports[k] or newPort(f)
     f.ports[k] = p
@@ -159,101 +124,87 @@ function BS.Place(f, y, pad)
     p:SetSize(size, size)
     p:ClearAllPoints()
     p:SetPoint("LEFT", f, "TOPLEFT", x, cy)
-    -- (a portrait that fails shows initials; it never stops the box from drawing)
     local okF, hasFace = pcall(function() return ns.BossPortraits and ns.BossPortraits.Set(p.face, b.name) end)
     hasFace = okF and hasFace
     p.face:SetShown(hasFace and true or false)
     p.ini:SetShown(not hasFace)
     p.ini:SetText(ns.BossPortraits and ns.BossPortraits.Initials(b.name) or "?")
     if p.face.SetDesaturated then p.face:SetDesaturated(b.killed and true or false) end
-    local ringCol = b.rare and PURPLE or (b.next and GOLD or (b.killed and "3A4A3E" or "3B3852"))
-    p.ring:SetVertexColor(hex(ringCol))
-    p.ring:SetAlpha(b.rare and not b.killed and 0.7 or 1)
+    p.ring:SetVertexColor(hex(b.rare and PURPLE or (b.killed and "3A4A3E" or "4A4766")))
+    p.ring:SetAlpha(b.rare and not b.killed and 0.75 or 1)
     p.face:SetAlpha(b.killed and 0.5 or 1)
     p.ini:SetAlpha(b.killed and 0.5 or 1)
     p.ini:SetTextColor(hex(b.rare and PURPLE or C.text))
     p.tick:SetShown(b.killed and true or false)
     p:Show()
-    x = x + size + GAP
   end
-  for i = first, last do put(main[i], SIZE) end
-  if last < #main then
-    f.portMore:ClearAllPoints()
-    f.portMore:SetPoint("LEFT", f, "TOPLEFT", x, cy)
-    f.portMore:SetText("+" .. (#main - last))
-    f.portMore:Show()
-    x = x + (f.portMore:GetStringWidth() or 16) + GAP + 2
+  -- the bosses: as many rows as it takes
+  y = y - 6
+  local slot = SIZE + GAP
+  local perRow = math.max(1, math.floor((width + GAP) / slot))
+  for i, b in ipairs(main) do
+    local row, col = math.floor((i - 1) / perRow), (i - 1) % perRow
+    put(b, SIZE, pad + col * slot, y - row * (SIZE + 6) - SIZE / 2)
   end
-  if #rares > 0 then
-    f.portLine:ClearAllPoints()
-    f.portLine:SetPoint("LEFT", f, "TOPLEFT", x, cy)
-    f.portLine:Show()
-    x = x + 1 + GAP + 1
-    for _, b in ipairs(showR) do put(b, rareSize) end
-    if hiddenR > 0 then
-      f.portRares = f.portRares or UI.Text(f, 11, "semi", PURPLE)
+  if #main > 0 then y = y - math.ceil(#main / perRow) * (SIZE + 6) - 6 end
+  -- the rares' title line (RARES 2 / 8) with the deaths and wipes on its right
+  local list = f.chipData or {}
+  if #rares > 0 or #list > 0 then
+    if #rares > 0 then
+      local down = 0
+      for _, r in ipairs(rares) do if r.killed then down = down + 1 end end
+      f.portRares = f.portRares or UI.Text(f, 9, "bold", PURPLE)
       f.portRares:ClearAllPoints()
-      f.portRares:SetPoint("LEFT", f, "TOPLEFT", x, cy)
-      f.portRares:SetText("+" .. hiddenR)
+      f.portRares:SetPoint("LEFT", f, "TOPLEFT", pad, y - 10)
+      f.portRares:SetText("RARES  " .. ns.Colorize(down .. " / " .. #rares, C.muted))
       f.portRares:Show()
     end
+    local chipsW = 0
+    for i = #list, 1, -1 do
+      local cd = list[i]
+      local c = chip(f, i)
+      c.t:SetText(cd.text)
+      c.t:SetTextColor(hex(cd.color))
+      c:SetColors(cd.color, cd.color, 0.10)
+      c:SetWidth((c.t:GetStringWidth() or 20) + 16)
+      c:SetHeight(20)
+      c:ClearAllPoints()
+      c:SetPoint("TOPRIGHT", f, "TOPLEFT", pad + width - chipsW, y)
+      c.tip = cd.tip
+      c:EnableMouse(cd.tip ~= nil)
+      c:SetScript("OnEnter", function(self)
+        if not self.tip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        for li, l in ipairs(self.tip) do
+          if li == 1 then GameTooltip:AddLine(l, 1, 1, 1) else GameTooltip:AddDoubleLine(l[1], l[2], 0.75, 0.75, 0.78, 1, 1, 1) end
+        end
+        GameTooltip:Show()
+      end)
+      c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+      c:Show()
+      chipsW = chipsW + c:GetWidth() + 5
+    end
+    y = y - 24
   end
-  y = y - SIZE - 12
-  -- (1.4.85) option B: deaths and wipes are small squares at the end of the NEXT row
-  local right = f:GetWidth() - pad
-  local chipsW = 0
-  local leftmost
-  local list = f.chipData or {}
-  for i = #list, 1, -1 do
-    local cd = list[i]
-    local c = chip(f, i)
-    c.t:SetText(cd.text)
-    c.t:SetTextColor(hex(cd.color))
-    c:SetColors(cd.color, cd.color, 0.10)
-    c:SetWidth((c.t:GetStringWidth() or 20) + 16)
-    c:SetHeight(24)
-    c:ClearAllPoints()
-    c:SetPoint("TOPRIGHT", f, "TOPLEFT", right - chipsW, y)
-    c.tip = cd.tip
-    c:EnableMouse(cd.tip ~= nil)
-    c:SetScript("OnEnter", function(self)
-      if not self.tip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      for li, l in ipairs(self.tip) do
-        if li == 1 then GameTooltip:AddLine(l, 1, 1, 1) else GameTooltip:AddDoubleLine(l[1], l[2], 0.75, 0.75, 0.78, 1, 1, 1) end
-      end
-      GameTooltip:Show()
-    end)
-    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    c:Show()
-    chipsW = chipsW + c:GetWidth() + 5
-    leftmost = c
+  -- the rares, smaller, as many rows as it takes
+  if #rares > 0 then
+    local rslot = RSIZE + GAP
+    local rPer = math.max(1, math.floor((width + GAP) / rslot))
+    for i, b in ipairs(rares) do
+      local row, col = math.floor((i - 1) / rPer), (i - 1) % rPer
+      put(b, RSIZE, pad + col * rslot, y - row * (RSIZE + 5) - RSIZE / 2)
+    end
+    y = y - math.ceil(#rares / rPer) * (RSIZE + 5) - 6
   end
-  local nx = f.nextData
-  if nx then
-    f.nextBar:ClearAllPoints()
-    f.nextBar:SetPoint("TOPLEFT", pad, y)
-    if leftmost then f.nextBar:SetPoint("RIGHT", leftmost, "LEFT", -5, 0)
-    else f.nextBar:SetPoint("RIGHT", f, "RIGHT", -pad, 0) end
-    f.nextBar:SetHeight(24)
-    f.nextBar.lbl:SetText(nx.label or "NEXT")
-    f.nextBar.lbl:SetTextColor(hex(nx.color or GOLD))
-    f.nextBar.name:SetText(nx.name or "")
-    -- with squares beside it the row is narrower: the best time without the name (it's in the hover)
-    f.nextBar.best:SetText((leftmost and nx.bestShort) or nx.best or "")
-    f.nextBar:Show()
-  end
-  if nx or leftmost then y = y - 24 - 12 end
   -- a thin line above what comes under (the loot)
   f.stripSep = f.stripSep or UI.Track(f:CreateTexture(nil, "ARTWORK"))
   f.stripSep:SetColorTexture(hex(C.line or "3B3852"))
   f.stripSep:ClearAllPoints()
-  f.stripSep:SetPoint("TOPLEFT", pad, y + 2)
+  f.stripSep:SetPoint("TOPLEFT", pad, y)
   f.stripSep:SetPoint("RIGHT", f, "RIGHT", -pad, 0)
   f.stripSep:SetHeight(1)
   f.stripSep:Show()
-  y = y - 8
-  return y
+  return y - 10
 end
 
 ---------------------------------------------------------------------------

@@ -22,7 +22,7 @@ pd = LA.eval('(function() local o = {} for _, b in ipairs(%s.portData or {}) do 
 print("  strip", pd)
 shown = LA.eval('(function() local n = 0 for _, p in ipairs(%s.ports) do if p:IsShown() then n = n + 1 end end return n end)()' % f)
 check("strip: Anastari down, Barthilas next, 6 portraits (" + str(shown) + ")", "Baroness Anastari+" in pd and "Nerub'enkan>" in pd and pd.index("Magistrate Barthilas") < pd.index("Ramstein") and shown == 6)
-check("NEXT bar: " + str(clean(f + '.nextBar.name:GetText()')), clean(f + '.nextBar.name:GetText()') == "Nerub'enkan" and LA.eval(f + '.nextBar:IsShown()'))
+check("no NEXT bar (skipped bosses made it wrong)", not LA.eval(f + '.nextBar:IsShown()'))
 check("the old bar is gone", not LA.eval(f + '.track:IsShown()'))
 LA.execute('FIRE("CHAT_MSG_LOOT", "Kenny receives loot: |cffa335ee|Hitem:13505::::::::60:::::|h[Runeblade of Baron Rivendare]|h|r.")')
 LA.execute('FIRE("CHAT_MSG_LOOT", "Kenny receives loot: |cff1eff00|Hitem:13000::::::::60:::::|h[Green thing]|h|r.")')

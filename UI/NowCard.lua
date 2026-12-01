@@ -238,6 +238,15 @@ function N:Create()
   f.lootMore:Hide()
   -- (1.4.84) the boss strip (portraits, NEXT, chips)
   ns.BossStrip.Build(f)
+  -- (1.4.86) the bosses wrap by the width: draw again when the window is made wider or narrower
+  f:HookScript("OnSizeChanged", function(self, w)
+    if type(w) ~= "number" or math.abs(w - (self.lastW or 0)) < 2 then return end
+    self.lastW = w
+    if self.portData and not self.redrawSoon then
+      self.redrawSoon = true
+      C_Timer.After(0.05, function() self.redrawSoon = nil N:Update() end)
+    end
+  end)
   f:SetScript("OnMouseUp", function(_, btn)
     if N.moment then N.moment = nil N:Update() return end   -- a click closes the moment
     ns.Window:Toggle("stats")
