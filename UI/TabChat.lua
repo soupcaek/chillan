@@ -306,7 +306,8 @@ local function names(pids)
     if pid and pid ~= "" and not seen[pid] then
       seen[pid] = true
       local p = ns:GetPerson(pid)
-      if p then out[#out + 1] = ns:PersonLinked(p, ns:PersonName(p)) end
+      -- (1.4.85) the alias (in class colour), like the rest of the feed
+      if p then out[#out + 1] = ns:PersonLinked(p, ns:ShortWho(p)) end
     end
   end
   if #out == 0 then return "?" end
@@ -410,11 +411,11 @@ function ns.FeedGroupLine(g, kind)
     local w = {}
     if f.cap > 0 then w[#w + 1] = ns.Plural(f.cap, "flag capture") end
     if f.ret > 0 then w[#w + 1] = ns.Plural(f.ret, "flag return") end
-    bits[#bits + 1] = (p and ns:PersonName(p) or "?") .. " " .. table.concat(w, ", ")
+    bits[#bits + 1] = (p and ns:PersonFirst(p) or "?") .. " " .. table.concat(w, ", ")
   end
   for pid, v in pairs(revs) do
     local p = ns:GetPerson(pid)
-    bits[#bits + 1] = (p and ns:PersonName(p) or "?") .. " revenge on " .. ns.Colorize(table.concat(v, ", "), C.red)
+    bits[#bits + 1] = (p and ns:PersonFirst(p) or "?") .. " revenge on " .. ns.Colorize(table.concat(v, ", "), C.red)
   end
   local bg = result and result.a or last.b or "?"
   local head

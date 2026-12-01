@@ -1177,7 +1177,7 @@ function M:WhoText()
     if pid ~= ns.pid and ns:IsOnline(p) then
       local v = p.version or "?"
       local ok = v ~= "?" and (v:find("dev", 1, true) or not ns.NewerVersion("1.3.5", v))
-      out[#out + 1] = ns:PersonName(p) .. " " .. v .. (ok and "" or " |cffff6060(too old for Market – update in WoWUp)|r")
+      out[#out + 1] = ns:PersonFirst(p) .. " " .. v .. (ok and "" or " |cffff6060(too old for Market – update in WoWUp)|r")
     end
   end
   table.sort(out)

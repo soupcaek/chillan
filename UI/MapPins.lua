@@ -26,7 +26,9 @@ local function createPin(canvas)
     local c = ns:PersonChar(p) or {}
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     local r, g, b = ns.ClassColor(c.class)
-    GameTooltip:AddLine((c.name or "?") .. "  (lvl " .. (c.level or "?") .. ")", r, g, b)
+    -- (1.4.85) the alias first, the character after it
+    local al = ns:PersonAlias(p)
+    GameTooltip:AddLine((al or c.name or "?") .. "  (" .. ((al and c.name) and (c.name .. ", ") or "") .. "lvl " .. (c.level or "?") .. ")", r, g, b)
     local L = p.live or {}
     GameTooltip:AddLine((L.sub and L.sub ~= "" and (L.sub .. ", ") or "") .. (L.zone or ""), 0.8, 0.82, 0.85)
     if ns:IsOnline(p) then
@@ -77,7 +79,7 @@ function P:Update()
           local c = ns:PersonChar(p) or {}
           pin.person = p
           pin.ring:SetVertexColor(ns.ClassColor(c.class))
-          pin.letter:SetText((c.name or "?"):sub(1, 1):upper())
+          pin.letter:SetText((ns:PersonFirst(p) or c.name or "?"):sub(1, 1):upper())
           pin.letter:SetTextColor(ns.ClassColor(c.class))
           pin:SetAlpha(online and 1 or 0.4)
           pin:SetScale(inv * (online and 1.15 or 0.95))
