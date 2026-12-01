@@ -666,7 +666,8 @@ function N:DungeonRows(f, r, pr, rows)
     for i = #drops, math.max(1, #drops - N.MAX_LOOT + 1), -1 do f.lootDrops[#f.lootDrops + 1] = drops[i] end
     f.lootExtra = math.max(0, #drops - N.MAX_LOOT)
     rows[#rows + 1] = dim("Loot:") .. (#drops == 0 and dim(" nothing rare yet") or "")
-    f.rowsRight[#rows] = take > 0 and (dim("your take ") .. goldText(take)) or ""
+    -- (1.4.84) your take is in its own tile above; the strip is just the drops
+    f.rowsRight[#rows] = ""
     f.lootRow = #rows
   end
   f.lootLine = table.concat(icons, "")
