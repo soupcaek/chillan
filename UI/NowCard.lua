@@ -141,7 +141,11 @@ function N:Create()
   -- (1.4.76) the choices at the door (the sides of Strat, the usual BRD runs …)
   f.doors = {}
   for i = 1, 4 do
-    local d = CreateFrame("Frame", nil, f)
+    -- (1.4.84) a button: click to pick the side (or run) before the first boss
+    local d = CreateFrame("Button", nil, f)
+    d:SetScript("OnClick", function(self) if self.choice then N:PickDoor(self.choice) end end)
+    d:SetScript("OnEnter", function(self) self.edge:SetColorTexture(hex(C.accent)) end)
+    d:SetScript("OnLeave", function(self) self.edge:SetColorTexture(hex(C.active)) end)
     d.edge = UI.Track(d:CreateTexture(nil, "BACKGROUND", nil, 3))
     d.edge:SetAllPoints()
     d.edge:SetColorTexture(hex(C.active))
@@ -338,6 +342,7 @@ local function place(f, rows, track)
       local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
       d:SetPoint("TOPLEFT", PAD + col * (colW + 6), y - row * 40)
       d:SetWidth(colW)
+      d.choice = c
       d.t:SetText(c.name)
       d.s:SetText(c.sub or "")
       d:Show()
@@ -604,7 +609,7 @@ function N:DungeonRows(f, r, pr, rows)
       local best = ns.Extras:BestFor(r.name .. " · " .. d.name, "DUNGEON")
       local sub = d.open and "ends at the Emperor" or ns.Plural(cnt, "boss", "bosses")
       if best then sub = sub .. " · best " .. ns.Duration(best) end
-      f.doorData[#f.doorData + 1] = { name = d.name, sub = sub }
+      f.doorData[#f.doorData + 1] = { name = d.name, sub = sub, run = isRun, inst = r.name }
     end
     rows[#rows + 1] = dim(isRun and "Which run? It settles at the first kills." or "Which side? The list fills in at the first boss.")
     return rows
@@ -672,6 +677,19 @@ function N:DungeonRows(f, r, pr, rows)
   end
   f.lootLine = table.concat(icons, "")
   return rows
+end
+
+-- (1.4.84) a side picked by hand at the door: the boss strip shows that side's bosses until where you
+-- stand (or the first kill) says otherwise. A usual run (BRD, Mara) opens the whole dungeon's list.
+function N:PickDoor(c)
+  local B = ns.Bosses
+  if c.run then
+    B.openPick = c.inst
+  else
+    B.PickWing(c.inst, c.name)
+  end
+  N:Update()
+  N:Relayout()
 end
 
 -- "Need 87" from the loot rolls, for a drop

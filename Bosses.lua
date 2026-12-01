@@ -230,19 +230,24 @@ function B.WingHere(instance, entry)
   local k = bareKey((B.Split(instance)))
   local subs
   for key, t in pairs(SUBZONE_WING) do local bk = bareKey(key) if k:sub(1, #bk) == bk then subs = t end end
-  if not subs then return nil end
   local name
   local okM, mapID = pcall(function() return C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") end)
   if okM and mapID then name = MAP_WING[mapID] end
   if not name then
     local sub = ns.S and ns.S(GetSubZoneText) or (GetSubZoneText and GetSubZoneText())
-    if type(sub) == "string" then name = subs[norm(sub)] end
+    if type(sub) == "string" and subs then name = subs[norm(sub)] end
   end
   local id = B.curInstID or k
   if name then B.lastWing = { id = id, name = name } end
   if not name and B.lastWing.id == id then name = B.lastWing.name end
   if not name then return nil end
   for i, w in ipairs(entry.wings) do if w.name == name then return i end end
+end
+
+-- (1.4.84) a side picked by hand at the door (where you stand still wins once the subzone says)
+function B.PickWing(instance, name)
+  local k = bareKey((B.Split(instance)))
+  B.lastWing = { id = B.curInstID or k, name = name }
 end
 
 local function wingHint(instance)
@@ -383,7 +388,7 @@ function B:For(instance, killed, here)
       for k in pairs(killed) do
         for _, b in ipairs(entry) do if not optional(b) and B.Same(b, k) then kills[#kills + 1] = k break end end
       end
-      if #kills == 0 then
+      if #kills == 0 and not (here and B.openPick == instance) then
         base = nil   -- no list at the door: "? / ?" until the first kill
         doors = {}
         for _, rt in ipairs(routes) do
