@@ -2,6 +2,13 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.86", date = "01.12", items = {
+    "Rares count: when their nameplate goes, when you see their corpse, or when their loot is opened (they have no encounter in Forever)",
+    "Dungeon box: no NEXT (skipped bosses made it wrong); every boss shown, on as many rows as the window's width needs; rares in their own section (RARES 2 / 8) with deaths and wipes on its line",
+    "Loot value: the tile is money you're sure of (coins + vendor); hover for what it could fetch on the auction house and the items worth most",
+    "Soulbound items like Motes are found from their own tooltip too: vendor price only",
+    "/pull 8 for a pull timer (unless DBM or BigWigs has /pull); the game's /readycheck also checks the gang's bags, repairs and food",
+    "Shorter pull tooltip; no empty line under the bosses before there's loot" } },
   { v = "1.4.85", date = "01.12", items = {
     "Dungeon box: deaths and wipes are small squares at the end of the NEXT row (hover: who died how often), more space between the parts, a line above the loot",
     "A solid skull icon for deaths (the old one read as a blob, and the skull character isn't in the font)",
