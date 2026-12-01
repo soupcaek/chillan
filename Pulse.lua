@@ -279,7 +279,8 @@ local function lootSource()
     if ok and type(guid) == "string" and not ns.isSecret(guid) and guid ~= "" then
       -- (1.4.83) only a world object (a vein, a herb) or a creature (skinning) names one node; any
       -- other id (the same for every loot) made every vein count as the first one
-      if guid:find("^GameObject%-") or guid:find("^Creature%-") then return guid, guid end
+      -- (1.4.84) a creature only when skinning (a mob's corpse is not a node)
+      if guid:find("^GameObject%-") or (P.skinning and guid:find("^Creature%-")) then return guid, guid end
       return nil, guid
     end
   end
@@ -312,32 +313,50 @@ function P:CountNode(guid, raw)
   return true
 end
 -- (1.4.83) the cast and the loot window can come in either order: the loot first is kept a moment
+-- (1.4.84) fast loot / auto loot takes the items without a loot window: LOOT_READY comes anyway, and
+-- if neither comes, the loot message counts the node (by place and time). A cast waits 10 s at most,
+-- so a mob looted later never takes its place.
 local lootSeen
+local castAt = 0
+local function pending() return castPending and GetTime() - castAt < 10 end
 ns:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
   if unit == "player" and P.IsGatherSpell(spellID) then
     gatherUntil = GetTime() + 8
     if P:Mode() ~= "world" then return end
+    local sk = spellName(8613)
+    local nm = spellName(spellID)
+    P.skinning = (spellID == 8613 or spellID == 8617 or spellID == 8618 or spellID == 10768) or (type(nm) == "string" and nm == sk)
     if lootSeen and GetTime() - lootSeen.at < 2 then
       local l = lootSeen
       lootSeen = nil
       P:CountNode(l.guid, l.raw)
     else
-      castPending = true
+      castPending, castAt = true, GetTime()
     end
   end
 end)
 -- the loot window from a node stays open while you take the items; keep the window open with it
-ns:On("LOOT_OPENED", function()
+local function onLoot()
   if GetTime() < gatherUntil then gatherUntil = GetTime() + 8 end
-  if not castPending then
-    local guid, raw = lootSource()
-    lootSeen = { at = GetTime(), guid = guid, raw = raw }
-  end
-  if castPending then
+  if pending() then
     castPending = false
     P:CountNode(lootSource())
+  elseif not castPending then
+    local guid, raw = lootSource()
+    lootSeen = { at = GetTime(), guid = guid, raw = raw }
+  else
+    castPending = false   -- a cast too long ago: forget it
   end
-end)
+end
+ns:On("LOOT_READY", onLoot)
+ns:On("LOOT_OPENED", onLoot)
+-- the items arrived without any loot event: count the node from here
+function P.NodeFromLootLine()
+  if pending() then
+    castPending = false
+    P:CountNode(nil, "loot-line")
+  end
+end
 function P.Gathering() return GetTime() < gatherUntil end
 local function gathered(link, count)
   if P:Mode() ~= "world" then return end
@@ -346,6 +365,7 @@ local function gathered(link, count)
   if not id or not C_Item or not C_Item.GetItemInfoInstant then return end
   local ok, _, _, _, _, _, classID, subID = pcall(C_Item.GetItemInfoInstant, id)
   if not ok or classID ~= 7 or not GATHER[subID] then return end
+  P.NodeFromLootLine()
   local g = P.sess.gather or { n = 0, value = 0 }
   P.sess.gather = g
   g.n = g.n + (count or 1)

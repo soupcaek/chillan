@@ -85,6 +85,22 @@ check("same odd id, 3 veins = 3 nodes (" + str(L.eval("ADDON_NS.Pulse.sess.gathe
 A[1].ADVANCE(30)
 L.execute('ADDON_NS.Pulse.sess.gather = nil GetLootSourceInfo = function() return "GameObject-0-1-2-3-4-7777", 1 end FIRE("LOOT_OPENED") FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575)')
 check("loot before the cast still counts", L.eval("ADDON_NS.Pulse.sess.gather and ADDON_NS.Pulse.sess.gather.nodes") == 1)
+# (1.4.84) fast loot: no loot window at all, only the loot line -> each vein still counts
+L.execute('ADDON_NS.Pulse.sess.gather = nil')
+for _ in range(3):
+    A[1].ADVANCE(30)
+    L.execute('FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575) ADDON_NS.Pulse.NodeFromLootLine()')
+check("fast loot, 3 veins = 3 nodes (" + str(L.eval("ADDON_NS.Pulse.sess.gather and ADDON_NS.Pulse.sess.gather.nodes")) + ")", L.eval("ADDON_NS.Pulse.sess.gather and ADDON_NS.Pulse.sess.gather.nodes") == 3)
+# LOOT_READY counts too, and only once per loot (LOOT_OPENED after it adds nothing)
+A[1].ADVANCE(30)
+L.execute('ADDON_NS.Pulse.sess.gather = nil GetLootSourceInfo = function() return "GameObject-0-1-2-3-4-8888", 1 end FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575) FIRE("LOOT_READY") FIRE("LOOT_OPENED") ADDON_NS.Pulse.NodeFromLootLine()')
+check("LOOT_READY + LOOT_OPENED + line = 1 node", L.eval("ADDON_NS.Pulse.sess.gather.nodes") == 1)
+# a cast that never looted is forgotten: a mob looted later is not a node
+A[1].ADVANCE(30)
+L.execute('ADDON_NS.Pulse.sess.gather = nil FIRE("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 2575)')
+A[1].ADVANCE(14)
+L.execute('GetLootSourceInfo = function() return "Creature-0-1-2-3-4-99", 1 end FIRE("LOOT_READY") ADDON_NS.Pulse.NodeFromLootLine()')
+check("stale cast + mob loot = 0 nodes", L.eval("ADDON_NS.Pulse.sess.gather == nil or (ADDON_NS.Pulse.sess.gather.nodes or 0) == 0"))
 for c, l in ((A, "A"), (B, "B"), (S, "S")): errors(c, l)
 print("FAILS:", fails) if fails else print("OK gang remove")
 assert not fails
