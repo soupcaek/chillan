@@ -2,6 +2,14 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.85", date = "01.12", items = {
+    "Dungeon box: deaths and wipes are small squares at the end of the NEXT row (hover: who died how often), more space between the parts, a line above the loot",
+    "A solid skull icon for deaths (the old one read as a blob, and the skull character isn't in the font)",
+    "The boss card after a kill shows in the middle of the screen, a third of the way down, for 10 seconds",
+    "Strat UD in the right order: Barthilas just before Ramstein",
+    "Aliases instead of character names in run lines, battleground lines, the version list and map pins",
+    "Loot rolls: a taller bar with one piece per player (two Needs read as two), deeper Need/Greed/Pass colours, bigger names, picks, rolls and summary; the winner's star is back",
+    "Fix: characters the font doesn't have (the feed filter's arrow and a few others) showed as boxes" } },
   { v = "1.4.84", date = "01.12", items = {
     "Dungeon box: boss portraits (greyed with a tick when down, gold ring on the next), rares after a line (counted once killed), NEXT with the gang's best, chips for deaths, wipes and XP or rep per hour",
     "A small boss card pops out after each kill (fight time vs the gang's best, record); the same card when you hover a portrait",
