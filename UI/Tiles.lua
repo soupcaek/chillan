@@ -180,12 +180,33 @@ for _, d in ipairs({
     local r = P():Run()
     return r and tostring(r.bosses or 0) or "0", (r and r.bosses == 1) and "boss" or "bosses"
   end },
-  { key = "runtime", name = "Run time", get = function()
+  -- (1.4.84) the clock, and under it how far ahead or behind the gang's best you are (short: it's a small box)
+  { key = "runtime", name = "Run time (vs gang best)", get = function()
     local r = P():Run()
-    return dur(r and (ns.Now() - r.start)), "run time"
+    if not r then return "–", "run time" end
+    local ahead, best, el = P():RunPace(r)
+    local s = math.max(0, math.floor(el or 0))
+    local clock = s >= 3600 and string.format("%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) or string.format("%d:%02d", s / 60, s % 60)
+    if ahead then
+      local a = math.abs(ahead)
+      local d = (a >= 3600 and math.floor(a / 60) .. "m") or string.format("%d:%02d", a / 60, a % 60)
+      return clock, ahead >= 0 and ns.Colorize("−" .. d .. " vs best", C.green) or ns.Colorize("+" .. d .. " vs best", C.red)
+    end
+    if best then return clock, "best " .. ns.Duration(best) end
+    return clock, "run time"
   end },
-  { key = "runxp", name = "XP this run", get = function()
+  -- (1.4.84) XP this run while levelling; at 60 the reputation this run
+  { key = "runxp", name = "XP this run (rep at 60)", get = function()
     local _, pr = P():Run()
+    local lvl = ns.S(UnitLevel, "player")
+    local cap = (GetMaxPlayerLevel and ns.S(GetMaxPlayerLevel)) or 60
+    if type(lvl) == "number" and type(cap) == "number" and lvl >= cap then
+      local fac, n = P():RunRep(pr)
+      if not fac then return "–", "rep this run" end
+      local short = ns.ShortFaction and ns.ShortFaction(fac) or fac
+      if #short > 11 then short = short:sub(1, 10) .. "…" end
+      return "+" .. ns.Num(n), short
+    end
     return pr and ns.Num(pr.xp) or "0", "XP this run"
   end },
   { key = "honorh", name = "Honor per hour", get = function()
@@ -229,9 +250,16 @@ for _, d in ipairs({
     return n .. " / " .. (total or "?"), "bosses"
   end, hover = function(owner) T:BossList(owner) end },
   { key = "lootval", name = "Loot value this run", get = function()
-    local _, pr = P():Run()
+    local r, pr = P():Run()
     local v = P():LootValue(pr)
-    return v > 0 and goldText(v) or "–", "loot value"
+    if v <= 0 then return "–", "your take" end
+    -- (1.4.84) and per hour, once the run is 5 minutes old
+    local el = r and ((r.endAt or ns.Now()) - r.start) or 0
+    if el >= 300 then
+      local gh = math.floor(v / el * 3600 / 10000)
+      if gh >= 1 then return goldText(v), "take · " .. gh .. "g/h" end
+    end
+    return goldText(v), "your take"
   end },
   { key = "wipes", name = "Wipes this raid", get = function()
     local r = P():Run()

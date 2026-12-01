@@ -146,7 +146,10 @@ local ROUTES = {
   blackrockdepths = {
     { name = "Arena", list = { RING } },
     { name = "Arena · Anger · Golem", list = { RING, "General Angerforge", "Golem Lord Argelmach" } },
-    { name = "Emperor run", door = true, ends = "Emperor Dagran Thaurissan" },
+    -- (1.4.84) named after the run only when the kills are the Emperor and bosses on the way to him
+    { name = "Emperor run", door = true, ends = "Emperor Dagran Thaurissan",
+      list = { RING, "General Angerforge", "Golem Lord Argelmach", "Magmus", "?Princess Moira Bronzebeard", "Emperor Dagran Thaurissan" },
+      needs = { "Emperor Dagran Thaurissan" } },
     { name = "Full run", full = true, open = "Open run" },
   },
   maraudon = {
@@ -345,7 +348,8 @@ function B:For(instance, killed, here)
     if srs then
       local pick
       for _, rt in ipairs(srs) do if tostring(instance):find(rt.name, 1, true) then pick = rt end end
-      if not pick then
+      -- (1.4.84) by the kills only once the run is over (live you see the whole side)
+      if not pick and not here then
         for _, rt in ipairs(srs) do
           local fits, point, any = true, false, false
           for kname in pairs(killed) do
@@ -356,8 +360,14 @@ function B:For(instance, killed, here)
               local hit = false
               for _, b in ipairs(rt.list) do if B.Same(b, kname) then hit = true end end
               if not hit then fits = false end
-              for _, b in ipairs(rt.needs or rt.list) do if B.Same(b, kname) then point = true end end
+              point = true
             end
+          end
+          -- every boss the run needs is down
+          for _, nb in ipairs(rt.needs or rt.list) do
+            local down = false
+            for kname in pairs(killed) do if B.Same(nb, kname) then down = true end end
+            if not down then point = false end
           end
           if any and fits and point and (not pick or #rt.list < #pick.list) then pick = rt end
         end
@@ -380,22 +390,33 @@ function B:For(instance, killed, here)
           doors[#doors + 1] = { name = rt.name, list = rt.list or (rt.ends and { rt.ends }) or entry, open = rt.ends and true or nil }
         end
       else
+        -- (1.4.84) live: the whole dungeon. The run's name (Arena, Emperor run …) only after the run,
+        -- when the kills are that run's bosses and nothing more, and the ones it needs are all down
         local pick
         for _, rt in ipairs(routes) do
-          if rt.list then
-            local all = true
-            for _, k in ipairs(kills) do
-              local hit = false
-              for _, b in ipairs(rt.list) do if B.Same(b, k) then hit = true end end
-              if not hit then all = false end
+          if rt.list and tostring(instance):find(" · " .. rt.name, 1, true) then pick = rt end
+        end
+        if not pick and not here then
+          for _, rt in ipairs(routes) do
+            if rt.list then
+              local all = true
+              for _, k in ipairs(kills) do
+                local hit = false
+                for _, b in ipairs(rt.list) do if B.Same(b, k) then hit = true end end
+                if not hit then all = false end
+              end
+              for _, nb in ipairs(rt.needs or rt.list) do
+                if not optional(nb) then
+                  local down = false
+                  for _, k in ipairs(kills) do if B.Same(nb, k) then down = true end end
+                  if not down then all = false end
+                end
+              end
+              if all and (not pick or #rt.list < #pick.list) then pick = rt end
             end
-            if all and (not pick or #rt.list < #pick.list) then pick = rt end
           end
         end
-        if pick then base, wingName = pick.list, pick.name
-        else
-          for _, rt in ipairs(routes) do if rt.full then wingName = rt.open or rt.name end end
-        end
+        if pick then base, wingName = pick.list, pick.name end
       end
     end
   end

@@ -416,6 +416,10 @@ function X:BossDown(name, secs, how, fightDeaths)
   run.bosses = run.bosses + 1
   run.lastBoss = name
   run.killed[name] = secs or true
+  -- (1.4.84) when in the run it died (the boss card), and the card pops out
+  run.killAt = run.killAt or {}
+  run.killAt[name] = math.max(0, ns.Now() - (run.start or ns.Now()))
+  C_Timer.After(0.5, function() ns:Fire("BOSS_DOWN", name) end)
   run.killHow = run.killHow or {}
   run.killHow[name] = how
   run.tries = run.tries or {}

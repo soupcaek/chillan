@@ -32,6 +32,7 @@ Quests.lua
 Titles.lua
 BossData.lua
 BossNpcs.lua
+BossPortraits.lua
 Bosses.lua
 Extras.lua
 Pulse.lua
@@ -83,6 +84,7 @@ UI\Recap.lua
 UI\PersonCard.lua
 UI\Tiles.lua
 UI\NowCard.lua
+UI\BossStrip.lua
 UI\Watch.lua
 UI\EventWindow.lua
 UI\BGPanel.lua

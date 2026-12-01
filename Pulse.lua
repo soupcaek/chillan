@@ -929,8 +929,36 @@ ns:On("CHAT_MSG_COMBAT_FACTION_CHANGE", function(msg)
   if not fac or not n then return end
   P.sess.rep = P.sess.rep or {}
   P.sess.rep[fac] = (P.sess.rep[fac] or 0) + n
+  -- (1.4.84) and this dungeon run's (the run box shows it at 60)
+  if P:Mode() == "dungeon" or P:Mode() == "raid" then
+    local _, pr = P:Run()
+    if pr then
+      pr.rep = pr.rep or {}
+      pr.rep[fac] = (pr.rep[fac] or 0) + n
+    end
+  end
   ns:Fire("PULSE")
 end)
+-- (1.4.84) the faction you gained most with this run, and how much
+function P:RunRep(pr)
+  local best, n
+  for fac, v in pairs(pr and pr.rep or {}) do if not n or v > n then best, n = fac, v end end
+  return best, n
+end
+-- (1.4.84) the run's pace against the gang's best of this side or run: seconds ahead (+) or behind (−),
+-- the best's time, the elapsed time
+function P:RunPace(r)
+  r = r or self:Run()
+  if not r then return nil end
+  local B = ns.Bosses
+  local n, total = B:Count(r.name, r.killed)
+  local _, wing = B:For(r.name, r.killed, true)
+  local best = (wing and ns.Extras:BestFor(r.name .. " · " .. wing, "DUNGEON")) or ns.Extras:BestFor(r.name, "DUNGEON")
+  local el = (r.endAt or now()) - r.start
+  if not best then return nil, nil, el end
+  if not (total and total > 0 and n > 0) then return nil, best, el end
+  return math.floor(best * n / total - el), best, el
+end
 -- the faction you gained most with this session, its total and its rate per hour
 function P:TopRep()
   local best, n

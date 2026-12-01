@@ -232,6 +232,8 @@ function N:Create()
   end
   f.lootMore = UI.Text(f, 10, nil, C.dim)
   f.lootMore:Hide()
+  -- (1.4.84) the boss strip (portraits, NEXT, chips)
+  ns.BossStrip.Build(f)
   f:SetScript("OnMouseUp", function(_, btn)
     if N.moment then N.moment = nil N:Update() return end   -- a click closes the moment
     ns.Window:Toggle("stats")
@@ -342,6 +344,8 @@ local function place(f, rows, track)
     end
     y = y - math.ceil(#f.doorData / 2) * 40 - 2
   end
+  -- (1.4.84) the boss strip
+  y = ns.BossStrip.Place(f, y, PAD)
   -- (1.4.76) the rolling boss list
   for _, r in ipairs(f.brows) do r.bg:Hide() r.mark:Hide() r.name:Hide() r.right:Hide() end
   for i, b in ipairs(f.bossData or {}) do
@@ -605,55 +609,49 @@ function N:DungeonRows(f, r, pr, rows)
     rows[#rows + 1] = dim(isRun and "Which run? It settles at the first kills." or "Which side? The list fills in at the first boss.")
     return rows
   end
-  -- the rolling list
-  local done, left = {}, {}
+  -- (1.4.84) the boss strip: every boss in order (rares after, counted once killed), the next one lit
+  local port, nextB = {}, nil
+  local rares = {}
   for _, b in ipairs(list) do
-    if b.killed then done[#done + 1] = b elseif not b.opt then left[#left + 1] = b end
-  end
-  table.sort(done, function(a, b) return (a.secs or 0) < (b.secs or 0) end)
-  local data = {}
-  local function recFor(name) return B:BossRecord(r.name, name) end
-  if #done == 1 then
-    local b = done[1]
-    data[#data + 1] = { mark = ns.Colorize("✓", C.green), name = b.name,
-      right = b.as and ns.Colorize(b.as, C.green) or (b.secs and (ns.Colorize(mmss(b.secs), C.green) .. vsRec(b.secs, recFor(b.name))) or "") }
-  elseif #done > 1 then
-    local last = done[#done]
-    data[#data + 1] = { mark = ns.Colorize("✓", C.green), name = ns.Colorize(#done .. " down", C.green) .. dim("  · last ") .. last.name,
-      right = last.secs and (mmss(last.secs) .. vsRec(last.secs, recFor(last.name))) or "" }
-  end
-  if #left == 0 then
-    data[#data + 1] = { mark = ns.Colorize("✓", C.green), name = ns.Colorize(n > 0 and "All bosses down" or "No boss yet", n > 0 and C.green or C.dim) }
-  else
-    for i = 1, math.min(3, #left) do
-      local b = left[i]
-      local rec = recFor(b.name)
-      if i == 1 then
-        local who = holder(rec)
-        -- (the game's font has no ▸: the Target icon marks the next boss)
-        data[#data + 1] = { mark = UI.InlineIcon("Target", C.amber, 11), lit = true,
-          name = ns.Extras.inEncounter and ns.Colorize("Boss fight", C.amber) or ns.Colorize(b.name, C.text),
-          right = rec and (dim("best " .. mmss(rec.s)) .. (who and dim(" · " .. who) or "")) or "" }
-      else
-        data[#data + 1] = { mark = dim("○"), name = ns.Colorize(b.name, C.muted), right = rec and dim(mmss(rec.s)) or "" }
-      end
-    end
-    if #left > 3 then
-      local lastName = left[#left].name
-      data[#data + 1] = { mark = "", name = dim("+" .. (#left - 3) .. " more · " .. lastName .. " at the end") }
+    local e = { name = b.name, killed = b.killed, secs = b.secs, rare = b.opt and true or nil }
+    if b.opt then
+      -- chests and the like aren't bosses to show; a rare is a creature
+      if not tostring(b.name):find("Chest") and not tostring(b.name):find("Safe$") and not tostring(b.name):find("Tribute$") then rares[#rares + 1] = e end
+    else
+      if not b.killed and not nextB then nextB = e e.next = true end
+      port[#port + 1] = e
     end
   end
-  f.bossData = data
-  -- deaths and the pace against the gang's best of this side or run
-  rows[#rows + 1] = ns.Colorize(ns.Plural(r.deaths or 0, "death") .. " · " .. ns.Plural(r.wipes or 0, "wipe"), C.muted)
-  local _, total = B:Count(r.name, r.killed)
-  local best = (wing and ns.Extras:BestFor(r.name .. " · " .. wing, "DUNGEON")) or ns.Extras:BestFor(r.name, "DUNGEON")
-  if best and total and total > 0 and n > 0 then
-    local diff = math.floor(best * n / total - (ns.Now() - r.start))
-    f.rowsRight[#rows] = (diff >= 0 and ns.Colorize("−" .. ns.Duration(diff), C.green) or ns.Colorize("+" .. ns.Duration(-diff), C.amber)) .. dim(" vs best " .. ns.Duration(best))
-  elseif best then
-    f.rowsRight[#rows] = dim("best " .. ns.Duration(best))
+  for _, e in ipairs(rares) do port[#port + 1] = e end
+  f.portData = port
+  if ns.Extras.inEncounter then
+    f.nextData = { label = "FIGHT", name = ns.Colorize("Boss fight", C.amber), color = C.amber }
+  elseif nextB then
+    local rec = B:BossRecord(r.name, nextB.name)
+    local who = holder(rec)
+    f.nextData = { name = nextB.name, best = rec and rec.s and ("best " .. mmss(rec.s) .. (who and (" · " .. who) or "")) or nil }
+  elseif n > 0 then
+    f.nextData = { label = "DONE", name = ns.Colorize("All bosses down", C.green), color = C.green }
   end
+  -- chips: deaths and wipes once there are any, then XP (reputation at 60) per hour
+  local chips = {}
+  if (r.deaths or 0) > 0 then
+    local most, mostN = nil, 0
+    for name, k in pairs(r.deathsBy or {}) do if k > mostN then most, mostN = name, k end end
+    chips[#chips + 1] = { text = "☠ " .. ns.Plural(r.deaths, "death") .. ((most and r.deaths > 1) and (" · " .. most) or ""), color = C.red }
+  end
+  if (r.wipes or 0) > 0 then chips[#chips + 1] = { text = ns.Plural(r.wipes, "wipe"), color = C.red } end
+  local el = ns.Now() - r.start
+  if pr and el >= 300 then
+    local lvl = ns.S(UnitLevel, "player")
+    if type(lvl) == "number" and lvl < 60 and (pr.xp or 0) > 0 then
+      chips[#chips + 1] = { text = ns.Num(math.floor(pr.xp / el * 3600)) .. " XP/h", color = "6FA8F2" }
+    else
+      local fac, rn = ns.Pulse:RunRep(pr)
+      if fac then chips[#chips + 1] = { text = ns.Num(math.floor(rn / el * 3600)) .. " rep/h · " .. ns.ShortFaction(fac), color = "6FA8F2" } end
+    end
+  end
+  f.chipData = chips
   -- loot so far: rare and epic drops for the group (6, then +N), your take on the right
   local drops = pr and pr.drops or {}
   local icons = {}
@@ -736,6 +734,7 @@ function N:Update()
   f.meter.pct, f.showBtn = nil, false
   f.trackFull, f.rowsRight, f.baronText = nil, nil, nil
   f.doorData, f.bossData, f.lootRow, f.pullText, f.pullLive = nil, nil, nil, nil, nil
+  f.portData, f.nextData, f.chipData = nil, nil, nil
   f.gatherRow = nil
   f.lootDrops, f.lootExtra = nil, nil
   f.head:SetText("") f.big:SetText("") f.bigSub:SetText("") f.right:SetText("")
@@ -842,7 +841,8 @@ function N:Update()
       end
       if mode == "dungeon" then
         rows = N:DungeonRows(f, r, pr, rows)
-        if f.doorData then track = nil end
+        -- (1.4.84) the portraits stand in for the bar
+        if f.doorData or f.portData then track = nil end
       elseif ns.Extras.inEncounter then
         rows[#rows + 1] = ns.Colorize("Boss fight", C.amber) .. dim("  · gang news waits until it's dead")
       elseif nextB then
