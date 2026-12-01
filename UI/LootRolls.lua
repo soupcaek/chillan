@@ -393,7 +393,8 @@ local function makeBlock(f, i)
   b.name = UI.Text(b, 11, "semi", C.text)
   b.name:SetPoint("TOPLEFT", 38, -6)
   b.name:SetWordWrap(false)
-  b.tally = UI.Text(b, 10, nil, C.dim)
+  -- (1.4.85) "Need 2 · Greed 1" / "Eirik wins · Need 87" one step bigger
+  b.tally = UI.Text(b, 12, nil, C.dim)
   b.tally:SetPoint("TOPRIGHT", -8, -7)
   b.tally:SetJustifyH("RIGHT")
   b.name:SetPoint("RIGHT", b.tally, "LEFT", -6, 0)
@@ -468,7 +469,8 @@ local function line(b, i)
   l.roll:SetJustifyH("RIGHT")
   l.roll:SetWidth(28)
   l.star = UI.Text(b, 12, nil, C.gold)
-  l.star:SetWidth(12)
+  -- (wide enough for ★ at 12 px; narrower and the game cut it to "…")
+  l.star:SetWidth(18)
   b.lines[i] = l
   return l
 end
