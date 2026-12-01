@@ -25,7 +25,8 @@ R.rolls = R.drops   -- (old name, kept for callers)
 local NEED, GREED, PASS = "1FCB5B", "FFA800", "8B919A"
 local CHOICE_COL = { Need = NEED, Greed = GREED, Pass = PASS, Disenchant = "B9AEDB", Transmog = "B9AEDB" }
 local CHOICE_ORDER = { Need = 1, Greed = 2, Transmog = 2, Disenchant = 3, Pass = 4 }
-local ROW_H, DONE_H, LINE_H, MAX_NAMES, KEEP_DONE = 42, 28, 16, 8, 20
+-- (1.4.85) the name rows one step bigger (12 px text, 18 px rows)
+local ROW_H, DONE_H, LINE_H, MAX_NAMES, KEEP_DONE = 42, 28, 18, 8, 20
 local FREE_W = 300
 
 local function safe(v) if v == nil or secret(v) then return nil end return v end
@@ -461,13 +462,13 @@ local function line(b, i)
   l.bg = UI.Track(b:CreateTexture(nil, "BACKGROUND", nil, 4))
   l.bg:SetColorTexture(hex(C.rowAlt or C.cardHover or "202328"))
   l.bg:SetHeight(LINE_H)
-  l.name = UI.Text(b, 10, "semi", C.text)
-  l.choice = UI.Text(b, 10, "semi", C.dim)
-  l.roll = UI.Text(b, 10, nil, C.muted)
+  l.name = UI.Text(b, 12, "semi", C.text)
+  l.choice = UI.Text(b, 12, "semi", C.dim)
+  l.roll = UI.Text(b, 12, nil, C.muted)
   l.roll:SetJustifyH("RIGHT")
-  l.roll:SetWidth(24)
-  l.star = UI.Text(b, 10, nil, C.gold)
-  l.star:SetWidth(10)
+  l.roll:SetWidth(28)
+  l.star = UI.Text(b, 12, nil, C.gold)
+  l.star:SetWidth(12)
   b.lines[i] = l
   return l
 end
