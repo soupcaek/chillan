@@ -8,8 +8,10 @@ local UI, C, hex = ns.UI, ns.C, ns.hex
 local BS = {}
 ns.BossStrip = BS
 
-local SIZE, GAP = 28, 5
-local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local SIZE, GAP = 34, 5
+-- (1.4.84) our own smooth 128 px circles (the game's small mask and a stretched 8 px square looked jagged)
+local MASK = ns.TEX .. "PortraitMask"
+local RING = ns.TEX .. "PortraitRing"
 local GREEN, GOLD, PURPLE, RED, BLUE = "5FD18B", "E0B04F", "A78BFA", "F2777A", "6FA8F2"
 
 local function mmss(s)
@@ -28,25 +30,26 @@ local function newPort(f)
   local p = CreateFrame("Frame", nil, f)
   p:SetSize(SIZE, SIZE)
   p:EnableMouse(true)
-  p.ring = circle(UI.Track(p:CreateTexture(nil, "BACKGROUND", nil, 1)))
-  p.ring:SetAllPoints()
-  p.ring:SetTexture("Interface\\Buttons\\WHITE8X8")
-  p.base = circle(UI.Track(p:CreateTexture(nil, "BACKGROUND", nil, 2)))
-  p.base:SetPoint("TOPLEFT", 2, -2)
-  p.base:SetPoint("BOTTOMRIGHT", -2, 2)
-  p.base:SetTexture("Interface\\Buttons\\WHITE8X8")
+  p.base = UI.Track(p:CreateTexture(nil, "BACKGROUND", nil, 1))
+  p.base:SetPoint("TOPLEFT", 1, -1)
+  p.base:SetPoint("BOTTOMRIGHT", -1, 1)
+  p.base:SetTexture(MASK)
   p.base:SetVertexColor(hex("2A2838"))
   p.face = circle(p:CreateTexture(nil, "ARTWORK"))
   p.face:SetPoint("TOPLEFT", 2, -2)
   p.face:SetPoint("BOTTOMRIGHT", -2, 2)
+  -- the ring sits over the face's edge, so the cut is hidden under a smooth line
+  p.ring = UI.Track(p:CreateTexture(nil, "OVERLAY", nil, 1))
+  p.ring:SetAllPoints()
+  p.ring:SetTexture(RING)
   p.ini = UI.Text(p, 10, "bold", C.text)
   p.ini:SetPoint("CENTER")
   p.tick = CreateFrame("Frame", nil, p)
   p.tick:SetSize(13, 13)
   p.tick:SetPoint("BOTTOMRIGHT", 3, -3)
-  p.tick.bg = circle(p.tick:CreateTexture(nil, "ARTWORK"))
+  p.tick.bg = p.tick:CreateTexture(nil, "ARTWORK")
   p.tick.bg:SetAllPoints()
-  p.tick.bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+  p.tick.bg:SetTexture(MASK)
   p.tick.bg:SetVertexColor(hex(GREEN))
   p.tick.t = UI.Text(p.tick, 9, "bold", "0E1A12")
   p.tick.t:SetPoint("CENTER", 0, 0)
@@ -94,6 +97,7 @@ function BS.Hide(f)
   if not f.ports then return end
   for _, p in ipairs(f.ports) do p:Hide() end
   f.portLine:Hide() f.portMore:Hide() f.portDone:Hide() f.nextBar:Hide()
+  if f.portRares then f.portRares:Hide() end
   for _, c in ipairs(f.chips) do c:Hide() end
 end
 
@@ -106,21 +110,32 @@ function BS.Place(f, y, pad)
   local width = f:GetWidth() - 2 * pad
   local main, rares = {}, {}
   for _, b in ipairs(data) do if b.rare then rares[#rares + 1] = b else main[#main + 1] = b end end
-  local rareW = #rares > 0 and (#rares * (SIZE - 4 + GAP) + 7) or 0
-  local fit = math.max(3, math.floor((width - rareW + GAP) / (SIZE + GAP)))
-  -- too many for one row: the done ones before the last two fold into "✓N", the end into "+N"
+  local slot = SIZE + GAP
+  local fit = math.max(3, math.floor((width + GAP) / slot))
+  -- (1.4.84) the main bosses come first; rares only get the room that's left (killed ones first,
+  -- the rest as a purple "+N")
+  local mainRoom = #rares > 0 and math.min(#main, fit) or fit
+  if #rares > 0 and #main < fit then mainRoom = #main end
+  -- too many main bosses for one row: the done ones before the last two fold into "✓N", the end into "+N"
   local first, last = 1, #main
-  if #main > fit then
+  if #main > mainRoom then
     local nextAt = #main
     for i, b in ipairs(main) do if b.next then nextAt = i break end end
-    local room = fit - 1   -- one slot for "+N"
+    local room = mainRoom - 1   -- one slot for "+N"
     first = math.max(1, nextAt - 2)
     if first > 1 then room = room - 1 end
     last = math.min(#main, first + room - 1)
-    if last == #main then
-      last = #main
-      first = math.max(1, last - room + 1)
-    end
+    if last == #main then first = math.max(1, last - room + 1) end
+  end
+  local usedSlots = (last - first + 1) + (first > 1 and 1 or 0) + (last < #main and 1 or 0)
+  local rareSize = SIZE - 6
+  local leftW = width - usedSlots * slot - 8
+  local rareFit = math.max(0, math.floor((leftW + GAP) / (rareSize + GAP)))
+  local showR, hiddenR = {}, 0
+  if #rares > 0 then
+    table.sort(rares, function(a, b) return (a.killed and 1 or 0) > (b.killed and 1 or 0) end)
+    if #rares > rareFit then rareFit = math.max(0, rareFit - 1) end   -- room for "+N"
+    for i, r in ipairs(rares) do if i <= rareFit then showR[#showR + 1] = r else hiddenR = hiddenR + 1 end end
   end
   local x = pad
   local cy = y - SIZE / 2 - 2
@@ -170,7 +185,14 @@ function BS.Place(f, y, pad)
     f.portLine:SetPoint("LEFT", f, "TOPLEFT", x, cy)
     f.portLine:Show()
     x = x + 1 + GAP + 1
-    for _, b in ipairs(rares) do put(b, SIZE - 4) end
+    for _, b in ipairs(showR) do put(b, rareSize) end
+    if hiddenR > 0 then
+      f.portRares = f.portRares or UI.Text(f, 11, "semi", PURPLE)
+      f.portRares:ClearAllPoints()
+      f.portRares:SetPoint("LEFT", f, "TOPLEFT", x, cy)
+      f.portRares:SetText("+" .. hiddenR)
+      f.portRares:Show()
+    end
   end
   y = y - SIZE - 8
   -- NEXT

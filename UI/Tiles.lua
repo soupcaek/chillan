@@ -655,9 +655,14 @@ function T:Init()
   ns:Listen("PULSE_MODE", function() T:Layout() end)
   ns:On("PLAYER_LEVEL_UP", function() C_Timer.After(1, function() T:Layout() end) end)
   ns:Listen("PULSE", function() T:Update() end)
-  C_Timer.NewTicker(2, function()
+  -- (1.4.84) every second in a dungeon or raid (the run clock jumped 2 s at a time), every 2 s elsewhere
+  local tick = 0
+  C_Timer.NewTicker(1, function()
+    tick = tick + 1
+    local m = ns.Pulse and ns.Pulse.Mode and ns.Pulse:Mode()
+    if m ~= "dungeon" and m ~= "raid" and tick % 2 == 1 then return end
     T:Update()
-    if ns.Overlays.UpdateMinibarExtras then ns.Overlays:UpdateMinibarExtras() end
+    if tick % 2 == 0 and ns.Overlays.UpdateMinibarExtras then ns.Overlays:UpdateMinibarExtras() end
   end)
   C_Timer.After(1, function()
     startMoney = startMoney or (type(ns.S(GetMoney)) == "number" and ns.S(GetMoney)) or nil
