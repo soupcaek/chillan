@@ -127,7 +127,7 @@ function P:Run()
   if not self.run or self.run.key ~= r.start then
     local saved = ns.db.pulseRun
     if saved and saved.key == r.start then self.run = saved
-    else self.run = { key = r.start, xp = 0, money = 0, items = {}, grey = 0 } end
+    else self.run = { key = r.start, xp = 0, money = 0, items = {}, loot = {}, grey = 0 } end
     ns.db.pulseRun = self.run
   end
   return r, self.run
@@ -218,19 +218,30 @@ local function sellPrice(id)
   local ok, _, _, _, _, _, _, _, _, _, _, price = pcall(info, id)
   return (ok and type(price) == "number") and price or 0
 end
-function P.ItemValue(link)
+-- (1.4.84) the higher of what a vendor pays and the auction price (you can always vendor it);
+-- soulbound items can't be auctioned, so only the vendor price counts for them
+function P.ItemValue(link, count)
   local id = itemId(link)
   if not id then return 0 end
-  local count = tonumber(tostring(link):match("x(%d+)$")) or 1
-  local e = ns.Market and ns.Market:Get(id)
+  count = count or tonumber(tostring(link):match("x(%d+)$")) or 1
+  local vendor = sellPrice(id)
   local q = P.LinkQuality(link)
-  if e and e.v and q > 0 then return e.v * count end
-  return sellPrice(id) * count
+  local M = ns.Market
+  if q == 0 or not M or (M.IsBound and M.IsBound(id)) then return vendor * count end
+  local key = (M.KeyOfLink and M.KeyOfLink(link)) or id
+  local e = M:Get(key) or (key ~= id and M:Get(id)) or nil
+  local ah = (e and e.v) or 0
+  return math.max(vendor, ah) * count
 end
 function P:LootValue(pr)
   if not pr then return 0 end
   local v = pr.money or 0
-  for _, link in ipairs(pr.items or {}) do v = v + P.ItemValue(link) end
+  if pr.loot then
+    -- (1.4.84) every item of the run with its count (the list below only keeps the last 30)
+    for link, n in pairs(pr.loot) do v = v + P.ItemValue(link, n) end
+  else
+    for _, link in ipairs(pr.items or {}) do v = v + P.ItemValue(link) end
+  end
   return v + (pr.greyValue or 0)
 end
 
@@ -416,10 +427,14 @@ ns:On("CHAT_MSG_LOOT", function(msg)
     while #pr.drops > 40 do table.remove(pr.drops, 1) end
   end
   if not link then ns:Fire("PULSE") return end
+  local count = tonumber(msg:match("x(%d+)%.?$")) or 1
   if P.LinkQuality(link) == 0 then
-    pr.grey = pr.grey + 1
-    pr.greyValue = (pr.greyValue or 0) + P.ItemValue(link)
+    pr.grey = pr.grey + count
+    pr.greyValue = (pr.greyValue or 0) + P.ItemValue(link, count)
   else
+    -- (1.4.84) the whole run's loot with counts (a stack of 3 is 3); a new run starts the map
+    pr.loot = pr.loot or (#pr.items == 0 and {} or nil)
+    if pr.loot then pr.loot[link] = (pr.loot[link] or 0) + count end
     pr.items[#pr.items + 1] = link
     while #pr.items > 30 do table.remove(pr.items, 1) end
   end

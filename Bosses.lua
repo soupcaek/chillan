@@ -264,6 +264,14 @@ function B.Same(entry, name)
   end
   return false
 end
+-- (1.4.84) which side or wing a boss belongs to (1 = Lower, 2 = Upper …), nil when the dungeon has none
+function B.WingOf(instance, name)
+  local entry = B.Entry(instance)
+  if not (entry and entry.wings) or type(name) ~= "string" then return nil end
+  for i, w in ipairs(entry.wings) do
+    for _, b in ipairs(w.list) do if B.Same(b, name) then return i end end
+  end
+end
 local function show(entry) return (tostring(entry):gsub("^%?", ""):match("^[^|]+")) end
 local function optional(entry) return tostring(entry):sub(1, 1) == "?" end
 

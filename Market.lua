@@ -112,6 +112,18 @@ ns:On("PLAYER_LOGIN", function() C_Timer.After(20, function() pcall(M.PruneHisto
 function M:Get(id)
   return id and db()[id]
 end
+-- (1.4.84) can never go on the auction house: binds on pickup or a quest item (the item's own data).
+-- Gear bought on the AH and equipped says "Soulbound" too but keeps its market price, so the tooltip
+-- text isn't used
+function M.IsBound(id)
+  local base = tonumber(id) and (tonumber(id) % 1000000) or nil
+  local info = C_Item and C_Item.GetItemInfo or GetItemInfo
+  if base and info then
+    local ok, bind = pcall(function() return select(14, info(base)) end)
+    if ok and (bind == 1 or bind == 4) then return true end
+  end
+  return false
+end
 
 function M:Prune()
   local cutoff = ns.Now() - KEEP_DAYS * 86400
@@ -826,9 +838,12 @@ local function addLine(tt, id, count, key)
   -- (1.4.83) a suffix item ("of the Tiger") has its own price; the rest (disenchant, counts) uses the item
   key = key or id
   local e = M:Get(key)
+  -- (1.4.84) soulbound can't go on the auction house: no market price, no "Best: Auction"
+  local bound = M.IsBound(id)
+  if bound then e = nil end
   -- no price, or a friend has scanned since ours: ask the gang (answers come in a second or two)
   local waiting = M.gangScanAt and e and e.t < M.gangScanAt - 120
-  if not e or waiting then M:Ask(key) end
+  if (not e or waiting) and not bound then M:Ask(key) end
   count = count or hoveredCount(tt, id)
   local n = math.max(1, count)
   local shown = false

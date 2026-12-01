@@ -210,6 +210,17 @@ local function finishRun()
   end
 end
 
+-- a new run (or the saved one after /reload)
+function X.StartRun(name, raid, keep)
+  run = keep or { name = name, start = ns.Now(), deaths = 0, bosses = 0, char = ns.Comm:MyFull() }
+  run.raid = raid and true or false
+  run.killed = run.killed or {}
+  run.deathsBy = run.deathsBy or {}
+  run.wipes = run.wipes or 0
+  run.gangLoot = run.gangLoot or {}
+  run.seen = ns.Now()
+  ns.db.curRun = run
+end
 local function onWorld()
   local inInst, kind = ns.S(IsInInstance)
   if inInst and (kind == "party" or kind == "raid") then
@@ -224,15 +235,9 @@ local function onWorld()
       if saved and saved.name == name and saved.char == ns.Comm:MyFull() and (ns.Now() - (saved.seen or 0)) < 1800 then
         run = saved
       else
-        run = { name = name, start = ns.Now(), deaths = 0, bosses = 0, char = ns.Comm:MyFull() }
+        run = nil
       end
-      run.raid = kind == "raid"
-      run.killed = run.killed or {}
-      run.deathsBy = run.deathsBy or {}
-      run.wipes = run.wipes or 0
-      run.gangLoot = run.gangLoot or {}
-      run.seen = ns.Now()
-      ns.db.curRun = run
+      X.StartRun(name, kind == "raid", run)
     end
   elseif run then
     -- left the dungeon: often just a death + corpse run or a hearth to repair. (1.4.62) The run
@@ -385,6 +390,24 @@ function X:BossDown(name, secs, how, fightDeaths)
       ns:Fire("PULSE")
     end
     return false
+  end
+  -- (1.4.84) a boss from the other side (LBRS after UBRS) or the other wing: that's a new instance,
+  -- so the run so far ends and a new one starts with this kill
+  local wNew = ns.Bosses.WingOf and ns.Bosses.WingOf(run.name, name)
+  if wNew and run.bosses > 0 then
+    local other = false
+    for k in pairs(run.killed) do
+      local w = ns.Bosses.WingOf(run.name, k)
+      if w and w ~= wNew then other = true end
+    end
+    if other then
+      local nm, raid, pullAt = run.name, run.raid, run.pullAt
+      run.endAt = ns.Now()
+      run.endWhy = "other side"
+      finishRun()
+      X.StartRun(nm, raid)
+      run.pullAt = pullAt
+    end
   end
   if not secs then
     local from = X.engagedAt[name] or run.pullAt or X.combatAt

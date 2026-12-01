@@ -185,10 +185,19 @@ local function runSegments(items, keys, base)
     table.sort(list, function(a, b) return (a.t or 0) < (b.t or 0) end)
     local cur
     for _, x in ipairs(list) do
-      if not cur or (x.t or 0) - (cur[#cur].t or 0) > GROUP_GAP.RUN or cur.closed then
+      -- (1.4.84) a boss from the other side or wing (LBRS after UBRS), or one already down in this
+      -- segment, means a new instance: a new line
+      local newRun = false
+      if cur and x.kind == "BOSS" then
+        local w = ns.Bosses.WingOf and ns.Bosses.WingOf(x.a, tostring(x.b))
+        if w and cur.wing and w ~= cur.wing then newRun = true end
+        for _, y in ipairs(cur) do if y.kind == "BOSS" and tostring(y.b) == tostring(x.b) then newRun = true end end
+      end
+      if not cur or newRun or (x.t or 0) - (cur[#cur].t or 0) > GROUP_GAP.RUN or cur.closed then
         cur = { key = k }
         segs[#segs + 1] = cur
       end
+      if x.kind == "BOSS" and not cur.wing then cur.wing = ns.Bosses.WingOf and ns.Bosses.WingOf(x.a, tostring(x.b)) end
       cur[#cur + 1] = x
       if x.kind == "DUNGEON" or x.kind == "RAID" then cur.closed = true end
     end
