@@ -192,12 +192,15 @@ function M.KeyOfLink(link)
   return id and M.Key(id, suffix)
 end
 -- a link for a key: the game's own (with the suffix's name), or one built from the name we know
-function M.LinkOf(k)
+-- (1.4.84) noName: don't ask for the name we know (the name lookup itself calls this; asking back
+-- looped until the game stopped it with a stack overflow)
+function M.LinkOf(k, noName)
   local id, s = M.Split(k)
   if not id then return nil end
   local str = s and ("item:" .. id .. ":0:0:0:0:0:" .. s) or ("item:" .. id)
   local okI, name, link, q = pcall(C_Item.GetItemInfo, str)
   if okI and type(link) == "string" then return link, name end
+  if noName then return nil end
   local known = M.NameOf and M.NameOf(k)
   if known then
     local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q or 2]
@@ -1197,7 +1200,7 @@ local function nameOf(id)
   if n then return n end
   -- a suffix key: the game's name from its link
   if tonumber(id) and tonumber(id) >= SUF then
-    local link = M.LinkOf and M.LinkOf(id)
+    local link = M.LinkOf and M.LinkOf(id, true)
     local ln = type(link) == "string" and link:match("%[(.-)%]")
     if ln and ln ~= "" then names()[id] = ln end
     return ln
