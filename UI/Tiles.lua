@@ -252,14 +252,14 @@ for _, d in ipairs({
   { key = "lootval", name = "Loot value this run", get = function()
     local r, pr = P():Run()
     local v = P():LootValue(pr)
-    if v <= 0 then return "–", "your take" end
+    if v <= 0 then return "–", "loot value" end
     -- (1.4.84) and per hour, once the run is 5 minutes old
     local el = r and ((r.endAt or ns.Now()) - r.start) or 0
     if el >= 300 then
       local gh = math.floor(v / el * 3600 / 10000)
-      if gh >= 1 then return goldText(v), "take · " .. gh .. "g/h" end
+      if gh >= 1 then return goldText(v), "loot · " .. gh .. "g/h" end
     end
-    return goldText(v), "your take"
+    return goldText(v), "loot value"
   end },
   { key = "wipes", name = "Wipes this raid", get = function()
     local r = P():Run()

@@ -393,7 +393,8 @@ function X:BossDown(name, secs, how, fightDeaths)
   end
   -- (1.4.84) a boss from the other side (LBRS after UBRS) or the other wing: that's a new instance,
   -- so the run so far ends and a new one starts with this kill
-  local wNew = ns.Bosses.WingOf and ns.Bosses.WingOf(run.name, name)
+  local okW, wNew = pcall(function() return ns.Bosses.WingOf and ns.Bosses.WingOf(run.name, name) end)
+  if not okW then wNew = nil end
   if wNew and run.bosses > 0 then
     local other = false
     for k in pairs(run.killed) do

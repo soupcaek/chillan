@@ -2,6 +2,16 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.84", date = "01.12", items = {
+    "Dungeon box: boss portraits (greyed with a tick when down, gold ring on the next), rares after a line (counted once killed), NEXT with the gang's best, chips for deaths, wipes and XP or rep per hour",
+    "A small boss card pops out after each kill (fight time vs the gang's best, record); the same card when you hover a portrait",
+    "At the door: click a side (Strat, BRS, DM, SM) or a run (BRD, Mara) to see its bosses before the first kill",
+    "Tiles: run time ticks every second with how far ahead or behind the gang's best you are; loot value with gold per hour; XP this run, or rep this run at 60",
+    "Run names (Rend run, Emperor run, Arena …) only after the run, and only when the kills are that run's bosses",
+    "LBRS after UBRS (or another wing) is a new run, in the box and in the chat lines",
+    "Loot value: the higher of vendor and auction price, stacks counted, every item; soulbound items at vendor price only, no auction price in their tooltip",
+    "Nodes count with fast loot too",
+    "Fix: a stack overflow (Market.lua) naming a suffix item the game hadn't loaded" } },
   { v = "1.4.83", date = "30.11", items = {
     "Fix: after channels swapped places, Chillan's hidden messages went to General (\"not permitted in this channel\" spam)",
     "Market: random-suffix items (of the Tiger, of the Bear …) get their own prices, links, tracking and tooltips",

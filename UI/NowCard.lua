@@ -350,7 +350,9 @@ local function place(f, rows, track)
     y = y - math.ceil(#f.doorData / 2) * 40 - 2
   end
   -- (1.4.84) the boss strip
-  y = ns.BossStrip.Place(f, y, PAD)
+  -- (an error in the strip must never stop the rest of the box from drawing)
+  local okS, ny = pcall(ns.BossStrip.Place, f, y, PAD)
+  if okS and type(ny) == "number" then y = ny elseif not okS and ns.debug then print("Chillan strip:", ny) end
   -- (1.4.76) the rolling boss list
   for _, r in ipairs(f.brows) do r.bg:Hide() r.mark:Hide() r.name:Hide() r.right:Hide() end
   for i, b in ipairs(f.bossData or {}) do
@@ -727,8 +729,8 @@ function N:LootTooltip(owner)
     GameTooltip:AddDoubleLine(d.link, (d.who or "?") .. (how and how ~= "" and (" · " .. how) or ""), 1, 1, 1, 0.75, 0.75, 0.75)
   end
   local take = pr and ns.Pulse:LootValue(pr) or 0
-  if take > 0 then GameTooltip:AddLine(" ") GameTooltip:AddDoubleLine("Your take", goldText(take), 0.7, 0.7, 0.7, 1, 1, 1) end
-  GameTooltip:AddLine("Coins you looted + what your items sell for (market price when it has one).", 0.55, 0.55, 0.6, true)
+  if take > 0 then GameTooltip:AddLine(" ") GameTooltip:AddDoubleLine("Loot value", goldText(take), 0.7, 0.7, 0.7, 1, 1, 1) end
+  GameTooltip:AddLine("Coins you looted + each item at the higher of vendor and auction price (soulbound: vendor).", 0.55, 0.55, 0.6, true)
   GameTooltip:Show()
 end
 
