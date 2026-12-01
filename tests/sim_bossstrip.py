@@ -61,6 +61,12 @@ LA.execute('ADDON_NS.Bosses.PickWing("Stratholme", "Main Gate") ADDON_NS.NowCard
 mg = LA.eval('(function() local m, r = 0, 0 for _, p in ipairs(%s.ports) do if p:IsShown() then if p.boss.rare then r = r + 1 else m = m + 1 end end end return m .. "/" .. r .. "/" .. (%s.portMore:IsShown() and "more" or "-") .. "/" .. tostring(%s.portRares and %s.portRares:IsShown() and %s.portRares:GetText()) end)()' % (f, f, f, f, f))
 print("  main gate", mg, LA.eval('(function() local o = {} for _, b in ipairs(%s.portData) do o[#o+1] = b.name .. (b.rare and "?" or "") end return table.concat(o, ",") end)()' % f), LA.eval(f + ":GetWidth()"))
 check("Main Gate: all 6 main bosses, rares limited (" + mg + ")", mg.startswith("6/") and "/-/" in mg)
+LA.execute('ADDON_NS.Extras:CurrentRun().deaths = 2 ADDON_NS.Extras:CurrentRun().deathsBy = { Olav = 2 } ADDON_NS.Extras:CurrentRun().wipes = 1 ADDON_NS.NowCard:Update()')
+c1 = LA.eval(f + '.chips[1]:IsShown() and ' + f + '.chips[1].t:GetText()')
+c2 = LA.eval(f + '.chips[2]:IsShown() and ' + f + '.chips[2].t:GetText()')
+print("  chips", c1, "|", c2)
+check("deaths square (skull icon + 2) and a wipe square", "IconDeath" in str(c1) and str(c1).endswith(" 2") and c2 == "1 wipe")
+check("NEXT shows the short best beside the squares", "·" not in str(LA.eval(f + '.nextBar.best:GetText()')))
 faces = LA.eval('(function() local n = 0 for _, p in ipairs(%s.ports) do if p:IsShown() and p.face:IsShown() and p.face._portrait then n = n + 1 end end return n end)()' % f)
 check("real portraits drawn (" + str(faces) + ")", faces >= 6)
 errs = list(GA.ERRORS.values()) if hasattr(GA, "ERRORS") else []

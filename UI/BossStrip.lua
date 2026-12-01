@@ -99,6 +99,7 @@ function BS.Hide(f)
   for _, p in ipairs(f.ports) do p:Hide() end
   f.portLine:Hide() f.portMore:Hide() f.portDone:Hide() f.nextBar:Hide()
   if f.portRares then f.portRares:Hide() end
+  if f.stripSep then f.stripSep:Hide() end
   for _, c in ipairs(f.chips) do c:Hide() end
 end
 
@@ -139,6 +140,8 @@ function BS.Place(f, y, pad)
     for i, r in ipairs(rares) do if i <= rareFit then showR[#showR + 1] = r else hiddenR = hiddenR + 1 end end
   end
   local x = pad
+  -- (1.4.85) more air: 6 px above the portraits, 12 below, 12 under NEXT
+  y = y - 4
   local cy = y - SIZE / 2 - 2
   if first > 1 then
     f.portDone:ClearAllPoints()
@@ -195,37 +198,61 @@ function BS.Place(f, y, pad)
       f.portRares:Show()
     end
   end
-  y = y - SIZE - 8
-  -- NEXT
+  y = y - SIZE - 12
+  -- (1.4.85) option B: deaths and wipes are small squares at the end of the NEXT row
+  local right = f:GetWidth() - pad
+  local chipsW = 0
+  local leftmost
+  local list = f.chipData or {}
+  for i = #list, 1, -1 do
+    local cd = list[i]
+    local c = chip(f, i)
+    c.t:SetText(cd.text)
+    c.t:SetTextColor(hex(cd.color))
+    c:SetColors(cd.color, cd.color, 0.10)
+    c:SetWidth((c.t:GetStringWidth() or 20) + 16)
+    c:SetHeight(24)
+    c:ClearAllPoints()
+    c:SetPoint("TOPRIGHT", f, "TOPLEFT", right - chipsW, y)
+    c.tip = cd.tip
+    c:EnableMouse(cd.tip ~= nil)
+    c:SetScript("OnEnter", function(self)
+      if not self.tip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      for li, l in ipairs(self.tip) do
+        if li == 1 then GameTooltip:AddLine(l, 1, 1, 1) else GameTooltip:AddDoubleLine(l[1], l[2], 0.75, 0.75, 0.78, 1, 1, 1) end
+      end
+      GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    c:Show()
+    chipsW = chipsW + c:GetWidth() + 5
+    leftmost = c
+  end
   local nx = f.nextData
   if nx then
     f.nextBar:ClearAllPoints()
     f.nextBar:SetPoint("TOPLEFT", pad, y)
-    f.nextBar:SetPoint("RIGHT", f, "RIGHT", -pad, 0)
-    f.nextBar:SetHeight(22)
+    if leftmost then f.nextBar:SetPoint("RIGHT", leftmost, "LEFT", -5, 0)
+    else f.nextBar:SetPoint("RIGHT", f, "RIGHT", -pad, 0) end
+    f.nextBar:SetHeight(24)
     f.nextBar.lbl:SetText(nx.label or "NEXT")
     f.nextBar.lbl:SetTextColor(hex(nx.color or GOLD))
     f.nextBar.name:SetText(nx.name or "")
-    f.nextBar.best:SetText(nx.best or "")
+    -- with squares beside it the row is narrower: the best time without the name (it's in the hover)
+    f.nextBar.best:SetText((leftmost and nx.bestShort) or nx.best or "")
     f.nextBar:Show()
-    y = y - 28
   end
-  -- chips
-  if f.chipData and #f.chipData > 0 then
-    local cx = pad
-    for i, cd in ipairs(f.chipData) do
-      local c = chip(f, i)
-      c.t:SetText(cd.text)
-      c.t:SetTextColor(hex(cd.color))
-      c:SetColors(cd.color, cd.color, 0.10)
-      c:SetWidth((c.t:GetStringWidth() or 30) + 16)
-      c:ClearAllPoints()
-      c:SetPoint("TOPLEFT", f, "TOPLEFT", cx, y)
-      c:Show()
-      cx = cx + c:GetWidth() + 5
-    end
-    y = y - 22
-  end
+  if nx or leftmost then y = y - 24 - 12 end
+  -- a thin line above what comes under (the loot)
+  f.stripSep = f.stripSep or UI.Track(f:CreateTexture(nil, "ARTWORK"))
+  f.stripSep:SetColorTexture(hex(C.line or "3B3852"))
+  f.stripSep:ClearAllPoints()
+  f.stripSep:SetPoint("TOPLEFT", pad, y + 2)
+  f.stripSep:SetPoint("RIGHT", f, "RIGHT", -pad, 0)
+  f.stripSep:SetHeight(1)
+  f.stripSep:Show()
+  y = y - 8
   return y
 end
 

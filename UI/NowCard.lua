@@ -636,20 +636,25 @@ function N:DungeonRows(f, r, pr, rows)
   elseif nextB then
     local rec = B:BossRecord(r.name, nextB.name)
     local who = holder(rec)
-    f.nextData = { name = nextB.name, best = rec and rec.s and ("best " .. mmss(rec.s) .. (who and (" · " .. who) or "")) or nil }
+    f.nextData = { name = nextB.name, best = rec and rec.s and ("best " .. mmss(rec.s) .. (who and (" · " .. who) or "")) or nil,
+      bestShort = rec and rec.s and ("best " .. mmss(rec.s)) or nil }
   elseif n > 0 then
     f.nextData = { label = "DONE", name = ns.Colorize("All bosses down", C.green), color = C.green }
   end
-  -- chips: deaths and wipes, once there are any
+  -- chips: deaths and wipes, once there are any (small squares at the end of the NEXT row;
+  -- hover for who died how often)
   local chips = {}
+  local tip = { "Deaths this run" }
+  local byWho = {}
+  for name, k in pairs(r.deathsBy or {}) do byWho[#byWho + 1] = { name, k } end
+  table.sort(byWho, function(a, b) return a[2] > b[2] end)
+  for _, x in ipairs(byWho) do tip[#tip + 1] = { x[1], tostring(x[2]) } end
+  if (r.wipes or 0) > 0 then tip[#tip + 1] = { "Wipes", tostring(r.wipes) } end
   if (r.deaths or 0) > 0 then
-    local most, mostN = nil, 0
-    for name, k in pairs(r.deathsBy or {}) do if k > mostN then most, mostN = name, k end end
-    -- (1.4.85) the game's font has no ☠: Chillan's own skull icon
-    chips[#chips + 1] = { text = UI.InlineIcon("Skull", C.red, 10) .. " " .. ns.Plural(r.deaths, "death") .. ((most and r.deaths > 1) and (" · " .. most) or ""), color = C.red }
+    -- (1.4.85) a solid skull of our own (the old outline one read as a blob at this size)
+    chips[#chips + 1] = { text = UI.InlineIcon("Death", C.red, 13) .. " " .. r.deaths, color = C.red, tip = tip }
   end
-  if (r.wipes or 0) > 0 then chips[#chips + 1] = { text = ns.Plural(r.wipes, "wipe"), color = C.red } end
-  -- (1.4.85) XP and rep per hour are in the tile above: only deaths and wipes here
+  if (r.wipes or 0) > 0 then chips[#chips + 1] = { text = ns.Plural(r.wipes, "wipe"), color = C.amber, tip = tip } end
   f.chipData = chips
   -- loot so far: rare and epic drops for the group (6, then +N), your take on the right
   local drops = pr and pr.drops or {}
