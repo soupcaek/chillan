@@ -1334,7 +1334,7 @@ ns.Comm:Handle("PW", function(f, sender)
     end
   end
   p.pvpFull[range] = t
-  p.pvpFull.at = now()
+  p.pvpFull.at = now() - (ns.relayAge or 0)
   if f[2] == "today" then p.pvpFull.day = f[3] end
   ns:Fire("PVP")
 end)

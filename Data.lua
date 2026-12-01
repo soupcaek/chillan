@@ -8,7 +8,9 @@ local loginAt = 0
 local syncedFrom = nil
 
 local function num(v) return tonumber(v) end
-local function ago2t(v) return ns.Now() - (tonumber(v) or 0) end
+-- (1.4.87) a passed-along message (Relay.lua) is as old as the owner's copy: stamp with its time
+local function rnow() return ns.Now() - (ns.relayAge or 0) end
+local function ago2t(v) return rnow() - (tonumber(v) or 0) end
 local function fresh(t) return (ns.Now() - t) < 180 end
 
 local function quiet()
@@ -148,7 +150,7 @@ Comm:Handle("SS", function(f, sender)
   local c = p.chars[char] or {}
   p.chars[char] = c
   c.name = c.name or ns.ShortName(char)
-  if num(f[3]) then c.played = num(f[3]) c.playedAt = ns.Now() end
+  if num(f[3]) then c.played = num(f[3]) c.playedAt = rnow() end
   local s = p.stats or {}
   p.stats = s
   if setWeek(s, f[4]) then
@@ -156,7 +158,7 @@ Comm:Handle("SS", function(f, sender)
   end
   s.tOnline, s.tQuests, s.tGold, s.tDeaths = num(f[9]) or 0, num(f[10]) or 0, num(f[11]) or 0, num(f[12]) or 0
   setPrev(s, f[13], { Online = num(f[14]) or 0, Quests = num(f[15]) or 0, Gold = num(f[16]) or 0, Deaths = num(f[17]) or 0 })
-  p.statsAt = ns.Now()
+  p.statsAt = rnow()
   if f[18] and f[18] ~= "" then p.deathZone = f[18] end
   if num(f[19]) then p.deathAt = ago2t(f[19]) end
   p.main = p.main or char
@@ -184,7 +186,7 @@ Comm:Handle("S3", function(f)
   p.s3 = {
     xp = num(f[2]), xpMax = num(f[3]), rested = num(f[4]) or 0, wXP = num(f[5]) or 0, tXP = num(f[6]) or 0,
     sessXP = num(f[7]) or 0, sessSec = num(f[8]) or 0, money = num(f[9]), ilvl = num(f[10]),
-    today = num(f[11]) or 0, streak = num(f[12]) or 0, zone = (f[13] ~= "" and f[13]) or nil, at = ns.Now(),
+    today = num(f[11]) or 0, streak = num(f[12]) or 0, zone = (f[13] ~= "" and f[13]) or nil, at = rnow(),
     dura = num(f[14]), wk = ns.WeekKey(),
     rank = num(f[15]), rankProg = num(f[16]) and num(f[16]) / 100 or nil, hkT = num(f[17]), honorT = num(f[18]),
     runsT = num(f[19]), bossT = num(f[20]), best = num(f[21]), goldh = num(f[22]),
@@ -223,7 +225,7 @@ Comm:Handle("LH", function(f)
   if not pid or pid == ns.pid or not char or char == "" then return end
   for _, part in ipairs(ns.Split(f[5] or "", ";")) do
     local ago, lvl, played = part:match("^(%d+):(%d+):?(%d*)$")
-    if ago then Data:AddHistoryPoint(pid, char, ns.Now() - tonumber(ago), tonumber(lvl), tonumber(played)) end
+    if ago then Data:AddHistoryPoint(pid, char, rnow() - tonumber(ago), tonumber(lvl), tonumber(played)) end
   end
   ns:MarkDirty()
 end)

@@ -47,6 +47,7 @@ LevelRecap.lua
 Changelog.lua
 Stats.lua
 Achievements.lua
+Relay.lua
 QoL.lua
 QuestCoin.lua
 UI\Widgets.lua
