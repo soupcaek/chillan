@@ -112,7 +112,7 @@ local function help()
   print("  /chill add Name – say hi to a friend who doesn't show up")
   print("  /chill events – show/hide the event window")
   print("  /chill lock – lock/unlock on-screen positions")
-  print("  /chill ready – ready check before a dungeon")
+  print("  /pull 8 – pull timer · /readycheck – also checks the gang's bags, repairs and food")
   print("  /chill note text – gang note on the map where you stand (or Alt+right-click the map)")
   print("  /chill settings – open the settings")
   print("  /chill ideas – open the idea box")
@@ -131,6 +131,33 @@ function Chillan_ToggleBinding(key)
   if key == "chat" then ns.Window:Toggle("chat")
   else ns.Window:Toggle() end
 end
+
+-- (1.4.86) /pull 8 on its own (when no other addon, like DBM or BigWigs, has /pull already), and the
+-- game's own /readycheck also starts the gang's check (bags, repairs, food)
+local function pullFree()
+  for k, v in pairs(_G) do
+    if type(k) == "string" and k:sub(1, 6) == "SLASH_" and not k:find("^SLASH_CHILLANPULL") and type(v) == "string" and v:lower() == "/pull" then return false end
+  end
+  return true
+end
+ns:On("PLAYER_LOGIN", function()
+  if pullFree() then
+    SLASH_CHILLANPULL1 = "/pull"
+    SlashCmdList.CHILLANPULL = function(msg) ns.Extras:Pull(msg) end
+  end
+end)
+local readyAt = 0
+local function gangReady()
+  if GetTime() - readyAt < 3 then return end
+  readyAt = GetTime()
+  if ns.Extras.StartReadyCheck then pcall(ns.Extras.StartReadyCheck, ns.Extras) end
+end
+if DoReadyCheck then pcall(hooksecurefunc, "DoReadyCheck", gangReady) end
+if C_PartyInfo and C_PartyInfo.DoReadyCheck then pcall(hooksecurefunc, C_PartyInfo, "DoReadyCheck", gangReady) end
+ns:On("READY_CHECK", function(who)
+  local me = ns.S(UnitName, "player")
+  if type(who) == "string" and not ns.isSecret(who) and type(me) == "string" and (who == me or who:match("^([^-]+)") == me) then gangReady() end
+end)
 
 SLASH_CHILLAN1 = "/chill"
 SLASH_CHILLAN2 = "/chillan"

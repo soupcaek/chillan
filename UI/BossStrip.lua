@@ -196,7 +196,8 @@ function BS.Place(f, y, pad)
     end
     y = y - math.ceil(#rares / rPer) * (RSIZE + 5) - 6
   end
-  -- a thin line above what comes under (the loot)
+  -- a thin line above what comes under (the loot) – only when something does
+  if not f.lootRow then return y + 4 end
   f.stripSep = f.stripSep or UI.Track(f:CreateTexture(nil, "ARTWORK"))
   f.stripSep:SetColorTexture(hex(C.line or "3B3852"))
   f.stripSep:ClearAllPoints()

@@ -58,7 +58,7 @@ local CARDS = {
     } },
   } },
   -- (1.4.76) the dungeon card under Pulse
-  { col = 2, title = "Dungeons", icon = "Skull", desc = "/chill pull 8 starts a pull timer", items = {
+  { col = 2, title = "Dungeons", icon = "Skull", desc = "/pull 8 starts a pull timer; /readycheck checks bags, repairs and food too", items = {
     { "Pull timer", "dgPull", "A Pull chip on the dungeon card for the leader or the tank, and the countdown for everyone with Chillan." },
     { "Loot so far", "dgLoot", "Rare and epic drops this run under the boss list, and the loot value. Hover for who got what." },
   } },
