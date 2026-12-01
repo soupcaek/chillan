@@ -21,7 +21,8 @@ R.drops = {}        -- open (and just finished) items, oldest first
 R.history = {}      -- the last 5 finished, newest first
 R.rolls = R.drops   -- (old name, kept for callers)
 
-local NEED, GREED, PASS = "5FD18B", "E0B04F", "858B92"
+-- (1.4.85) deeper colours: easier to tell apart on the bar and in the names
+local NEED, GREED, PASS = "1FCB5B", "FFA800", "8B919A"
 local CHOICE_COL = { Need = NEED, Greed = GREED, Pass = PASS, Disenchant = "B9AEDB", Transmog = "B9AEDB" }
 local CHOICE_ORDER = { Need = 1, Greed = 2, Transmog = 2, Disenchant = 3, Pass = 4 }
 local ROW_H, DONE_H, LINE_H, MAX_NAMES, KEEP_DONE = 42, 28, 16, 8, 20
@@ -397,20 +398,15 @@ local function makeBlock(f, i)
   b.name:SetPoint("RIGHT", b.tally, "LEFT", -6, 0)
   b.barBg = UI.Track(b:CreateTexture(nil, "ARTWORK", nil, 1))
   b.barBg:SetColorTexture(hex(C.active or "2A2D33"))
-  b.barBg:SetHeight(3)
-  b.barBg:SetPoint("TOPLEFT", 38, -22)
-  b.barBg:SetPoint("TOPRIGHT", -8, -22)
+  -- (1.4.85) 5 px tall, one piece per player with a gap between them (two Needs read as two)
+  b.barBg:SetHeight(5)
+  b.barBg:SetPoint("TOPLEFT", 38, -21)
+  b.barBg:SetPoint("TOPRIGHT", -8, -21)
   b.seg = {}
-  for k, col in ipairs({ NEED, GREED, PASS }) do
-    local t = b:CreateTexture(nil, "ARTWORK", nil, 2)
-    t:SetColorTexture(hex(col))
-    t:SetHeight(3)
-    b.seg[k] = t
-  end
   b.you = UI.Text(b, 10, nil, C.muted)
-  b.you:SetPoint("TOPLEFT", 38, -28)
+  b.you:SetPoint("TOPLEFT", 38, -29)
   b.time = UI.Text(b, 10, nil, C.muted)
-  b.time:SetPoint("TOPRIGHT", -8, -28)
+  b.time:SetPoint("TOPRIGHT", -8, -29)
   b.x = UI.IconButton(b, 14, "Close", "Close", function(self)
     local d = b.drop
     if not d then return end
@@ -568,19 +564,39 @@ local function fillBlock(b, d, w)
     b.name:ClearAllPoints() b.name:SetPoint("TOPLEFT", 38, -6)
     b.tally:ClearAllPoints() b.tally:SetPoint("TOPRIGHT", -8, -7)
     b.name:SetPoint("RIGHT", b.tally, "LEFT", -6, 0)
-    b.barBg:Show()
-    local n = counts(d)
+    -- the bar's own background stays hidden: every player is a piece (waiting = dark), so the gaps
+    -- between pieces show the card through them
+    b.barBg:Hide()
+    -- one piece per player: the Needs first, then Greed, then Pass, then the ones still deciding.
+    -- A 2 px gap between pieces.
     local bw = math.max(10, (w or FREE_W) - 40 - 46)
-    local x = 0
-    for k, key in ipairs({ "Need", "Greed", "Pass" }) do
-      local t = b.seg[k]
-      local sw = n.total > 0 and math.floor(bw * n[key] / n.total + 0.5) or 0
-      t:ClearAllPoints()
-      t:SetPoint("TOPLEFT", b.barBg, "TOPLEFT", x, 0)
-      t:SetWidth(math.max(1, sw))
-      t:SetShown(sw > 0)
-      x = x + sw
+    local total = math.max(1, #d.players)
+    local GAP = 2
+    local each = (bw - GAP * (total - 1)) / total
+    local picks = {}
+    for _, key in ipairs({ "Need", "Greed", "Pass" }) do
+      for _, p in ipairs(d.players) do
+        local c = p.choice
+        local grp = (c == "Transmog" or c == "Disenchant") and "Greed" or c
+        if grp == key then picks[#picks + 1] = key end
+      end
     end
+    for _ = #picks + 1, total do picks[#picks + 1] = "Wait" end
+    local colOf = { Need = NEED, Greed = GREED, Pass = PASS, Wait = C.active or "2A2D33" }
+    for k, key in ipairs(picks) do
+      local t = b.seg[k]
+      if not t then
+        t = b:CreateTexture(nil, "ARTWORK", nil, 2)
+        t:SetHeight(5)
+        b.seg[k] = t
+      end
+      t:SetColorTexture(hex(colOf[key]))
+      t:ClearAllPoints()
+      t:SetPoint("TOPLEFT", b.barBg, "TOPLEFT", math.floor((k - 1) * (each + GAP) + 0.5), 0)
+      t:SetWidth(math.max(2, math.floor(each + 0.5)))
+      t:Show()
+    end
+    for k = #picks + 1, #b.seg do b.seg[k]:Hide() end
     b.you:SetText(R.YouLine(d)) b.you:Show()
     b.time:SetText(timeLeft(d)) b.time:Show()
     b.x:Hide()
