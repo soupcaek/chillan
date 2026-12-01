@@ -249,7 +249,13 @@ for _, d in ipairs({
     local n, total = ns.Bosses:Count(r.name, r.killed)
     return n .. " / " .. (total or "?"), "bosses"
   end, hover = function(owner) T:BossList(owner) end },
-  { key = "lootval", name = "Loot value this run", get = function()
+  { key = "lootval", name = "Loot value this run", hover = function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Loot value this run", 1, 1, 1)
+    local _, pr = P():Run()
+    P():LootTooltip(pr, goldText)
+    GameTooltip:Show()
+  end, get = function()
     local r, pr = P():Run()
     local v = P():LootValue(pr)
     if v <= 0 then return "–", "loot value" end

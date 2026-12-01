@@ -220,29 +220,57 @@ local function sellPrice(id)
 end
 -- (1.4.84) the higher of what a vendor pays and the auction price (you can always vendor it);
 -- soulbound items can't be auctioned, so only the vendor price counts for them
-function P.ItemValue(link, count)
+-- (1.4.86) ah = false: what a vendor pays (money you're sure of; the tile). ah = true: the higher of
+-- vendor and auction price (what it could fetch; the hover).
+function P.ItemValue(link, count, ah)
   local id = itemId(link)
   if not id then return 0 end
   count = count or tonumber(tostring(link):match("x(%d+)$")) or 1
   local vendor = sellPrice(id)
+  if not ah then return vendor * count end
   local q = P.LinkQuality(link)
   local M = ns.Market
-  if q == 0 or not M or (M.IsBound and M.IsBound(id)) then return vendor * count end
+  if q == 0 or not M or (M.IsBound and M.IsBound(id, link)) then return vendor * count end
   local key = (M.KeyOfLink and M.KeyOfLink(link)) or id
   local e = M:Get(key) or (key ~= id and M:Get(id)) or nil
   local ah = (e and e.v) or 0
   return math.max(vendor, ah) * count
 end
-function P:LootValue(pr)
+function P:LootValue(pr, ah)
   if not pr then return 0 end
   local v = pr.money or 0
   if pr.loot then
     -- (1.4.84) every item of the run with its count (the list below only keeps the last 30)
-    for link, n in pairs(pr.loot) do v = v + P.ItemValue(link, n) end
+    for link, n in pairs(pr.loot) do v = v + P.ItemValue(link, n, ah) end
   else
-    for _, link in ipairs(pr.items or {}) do v = v + P.ItemValue(link) end
+    for _, link in ipairs(pr.items or {}) do v = v + P.ItemValue(link, nil, ah) end
   end
   return v + (pr.greyValue or 0)
+end
+-- (1.4.86) the items worth most at the auction house this run: { link, count, value }
+function P:LootTop(pr, n)
+  local out = {}
+  for link, c in pairs(pr and pr.loot or {}) do
+    local v = P.ItemValue(link, c, true)
+    if v > 0 then out[#out + 1] = { link = link, count = c, value = v } end
+  end
+  table.sort(out, function(a, b) return a.value > b.value end)
+  while #out > (n or 5) do table.remove(out) end
+  return out
+end
+-- (1.4.86) the loot value's hover: sure money, what it could fetch, the top items
+function P:LootTooltip(pr, goldText)
+  local sure, ah = self:LootValue(pr), self:LootValue(pr, true)
+  GameTooltip:AddDoubleLine("Loot value (vendor)", goldText(sure), 0.75, 0.75, 0.78, 1, 1, 1)
+  GameTooltip:AddDoubleLine("On the auction house", goldText(ah), 0.75, 0.75, 0.78, 0.88, 0.69, 0.31)
+  local top = self:LootTop(pr, 5)
+  if #top > 0 then
+    GameTooltip:AddLine(" ")
+    for _, t in ipairs(top) do
+      GameTooltip:AddDoubleLine(t.link .. (t.count > 1 and (" x" .. t.count) or ""), goldText(t.value), 1, 1, 1, 0.88, 0.69, 0.31)
+    end
+  end
+  GameTooltip:AddLine("Coins + what a vendor pays for your loot. The AH line uses the gang's prices (soulbound: vendor).", 0.55, 0.55, 0.6, true)
 end
 
 -- gathering this session: herbs, ore and stone, leather (class 7 = trade goods)

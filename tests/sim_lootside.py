@@ -19,12 +19,19 @@ local P = { [500] = { v = 300 }, [600] = { v = 10 }, [999] = { v = 5000 } }
 M.Get = function(self, k) return P[k] end
 local function loot(id, n) FIRE("CHAT_MSG_LOOT", "You receive loot: |cff1eff00|Hitem:" .. id .. "::|h[Item " .. id .. "]|h|r" .. (n and ("x" .. n) or "") .. ".") end
 loot(500, 3) loot(600) loot(999)''')
-v = LA.eval('ADDON_NS.Pulse:LootValue(select(2, ADDON_NS.Pulse:Run()))')
+v = LA.eval('ADDON_NS.Pulse:LootValue(select(2, ADDON_NS.Pulse:Run()), true)')
+vs = LA.eval('ADDON_NS.Pulse:LootValue(select(2, ADDON_NS.Pulse:Run()))')
+check("tile = vendor only: 5 x 100 = 500 (" + str(vs) + ")", vs == 500)
 check("3x AH 300 + vendor beats AH 10 + soulbound at vendor = 1100 (" + str(v) + ")", v == 1100)
 LA.execute('for i = 1, 40 do FIRE("CHAT_MSG_LOOT", "You receive loot: |cff1eff00|Hitem:" .. (700 + i) .. "::|h[I]|h|r.") end')
-v = LA.eval('ADDON_NS.Pulse:LootValue(select(2, ADDON_NS.Pulse:Run()))')
+v = LA.eval('ADDON_NS.Pulse:LootValue(select(2, ADDON_NS.Pulse:Run()), true)')
 check("43 items: nothing drops out of the value (" + str(v) + ")", v == 1100 + 4000)
 check("soulbound: no market price in the tooltip check", LA.eval('ADDON_NS.Market.IsBound(999)') == True and LA.eval('ADDON_NS.Market.IsBound(500)') == False)
+# the Mote: not bind-on-pickup by its item data, but its own tooltip says Soulbound
+LA.execute('''C_TooltipInfo = C_TooltipInfo or {}
+C_TooltipInfo.GetHyperlink = function(l) if tostring(l):find("274964") then return { lines = { { leftText = "Mote of Unstable Magic" }, { leftText = "Soulbound" } } } end return { lines = { { leftText = "x" }, { leftText = "Binds when equipped" } } } end''')
+check("Mote is bound by its tooltip", LA.eval('ADDON_NS.Market.IsBound(274964)') == True and LA.eval('ADDON_NS.Market.IsBound(500)') == False)
+LA.execute('GameTooltip = GameTooltip or CreateFrame("GameTooltip") ADDON_NS.Pulse:LootTooltip(select(2, ADDON_NS.Pulse:Run()), function(v) return tostring(v) end)')
 # UBRS boss, then an LBRS boss: a new run
 LA.execute('FIRE("ENCOUNTER_START", 3062, "Pyroguard Emberseer", 1, 5)'); run(10)
 LA.execute('FIRE("ENCOUNTER_END", 3062, "Pyroguard Emberseer", 1, 5, 1)'); run(200)

@@ -115,12 +115,28 @@ end
 -- (1.4.84) can never go on the auction house: binds on pickup or a quest item (the item's own data).
 -- Gear bought on the AH and equipped says "Soulbound" too but keeps its market price, so the tooltip
 -- text isn't used
-function M.IsBound(id)
+-- (1.4.86) bind lines in an item's own tooltip
+local function boundLine(t)
+  return t == (ITEM_SOULBOUND or "Soulbound") or t == (ITEM_BIND_ON_PICKUP or "Binds when picked up")
+    or t == (ITEM_BIND_QUEST or "Quest Item")
+end
+function M.IsBound(id, link)
   local base = tonumber(id) and (tonumber(id) % 1000000) or nil
   local info = C_Item and C_Item.GetItemInfo or GetItemInfo
   if base and info then
     local ok, bind = pcall(function() return select(14, info(base)) end)
     if ok and (bind == 1 or bind == 4) then return true end
+  end
+  -- (1.4.86) the item's own tooltip (from its link, not from your bag: gear bought on the AH and
+  -- equipped still reads "Binds when equipped" there). Caught the Motes the line above missed.
+  if C_TooltipInfo and C_TooltipInfo.GetHyperlink and (link or base) then
+    local ok, data = pcall(C_TooltipInfo.GetHyperlink, link or ("item:" .. base))
+    if ok and type(data) == "table" and type(data.lines) == "table" then
+      for i = 2, math.min(6, #data.lines) do
+        local t = data.lines[i] and data.lines[i].leftText
+        if type(t) == "string" and not ns.isSecret(t) and boundLine(t) then return true end
+      end
+    end
   end
   return false
 end

@@ -734,9 +734,7 @@ function N:LootTooltip(owner)
     end
     GameTooltip:AddDoubleLine(d.link, (d.who or "?") .. (how and how ~= "" and (" · " .. how) or ""), 1, 1, 1, 0.75, 0.75, 0.75)
   end
-  local take = pr and ns.Pulse:LootValue(pr) or 0
-  if take > 0 then GameTooltip:AddLine(" ") GameTooltip:AddDoubleLine("Loot value", goldText(take), 0.7, 0.7, 0.7, 1, 1, 1) end
-  GameTooltip:AddLine("Coins you looted + each item at the higher of vendor and auction price (soulbound: vendor).", 0.55, 0.55, 0.6, true)
+  if pr then GameTooltip:AddLine(" ") ns.Pulse:LootTooltip(pr, goldText) end
   GameTooltip:Show()
 end
 
