@@ -2,6 +2,10 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.87", date = "02.12", items = {
+    "Everyone's stats travel between friends: you get the newest numbers (stats, detail page, PvP, professions, achievements, level history) even when the owner is offline",
+    "Quiet by design: at login and every 15 minutes one friend is asked, and only newer numbers come back; the owner's own numbers always win",
+    "The weekly winner can be decided sooner, from final numbers a friend passes along" } },
   { v = "1.4.86", date = "01.12", items = {
     "Rares count: when their nameplate goes, when you see their corpse, or when their loot is opened (they have no encounter in Forever)",
     "Dungeon box: no NEXT (skipped bosses made it wrong); every boss shown, on as many rows as the window's width needs; rares in their own section (RARES 2 / 8) with deaths and wipes on its line",
