@@ -640,7 +640,7 @@ function N:DungeonRows(f, r, pr, rows)
   elseif n > 0 then
     f.nextData = { label = "DONE", name = ns.Colorize("All bosses down", C.green), color = C.green }
   end
-  -- chips: deaths and wipes once there are any, then XP (reputation at 60) per hour
+  -- chips: deaths and wipes, once there are any
   local chips = {}
   if (r.deaths or 0) > 0 then
     local most, mostN = nil, 0
@@ -649,16 +649,7 @@ function N:DungeonRows(f, r, pr, rows)
     chips[#chips + 1] = { text = UI.InlineIcon("Skull", C.red, 10) .. " " .. ns.Plural(r.deaths, "death") .. ((most and r.deaths > 1) and (" · " .. most) or ""), color = C.red }
   end
   if (r.wipes or 0) > 0 then chips[#chips + 1] = { text = ns.Plural(r.wipes, "wipe"), color = C.red } end
-  local el = ns.Now() - r.start
-  if pr and el >= 300 then
-    local lvl = ns.S(UnitLevel, "player")
-    if type(lvl) == "number" and lvl < 60 and (pr.xp or 0) > 0 then
-      chips[#chips + 1] = { text = ns.Num(math.floor(pr.xp / el * 3600)) .. " XP/h", color = "6FA8F2" }
-    else
-      local fac, rn = ns.Pulse:RunRep(pr)
-      if fac then chips[#chips + 1] = { text = ns.Num(math.floor(rn / el * 3600)) .. " rep/h · " .. ns.ShortFaction(fac), color = "6FA8F2" } end
-    end
-  end
+  -- (1.4.85) XP and rep per hour are in the tile above: only deaths and wipes here
   f.chipData = chips
   -- loot so far: rare and epic drops for the group (6, then +N), your take on the right
   local drops = pr and pr.drops or {}

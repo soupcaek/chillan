@@ -85,10 +85,11 @@ end
 local function chip(f, i)
   local c = f.chips[i]
   if c then return c end
-  c = UI.Panel(f, "FFFFFF", "FFFFFF", 9, 0.06)
+  -- (1.4.85) square corners, like the NEXT bar
+  c = UI.Panel(f, "FFFFFF", "FFFFFF", 4, 0.06)
   c.t = UI.Text(c, 10, "semi", C.text)
   c.t:SetPoint("CENTER", 0, 0)
-  c:SetHeight(16)
+  c:SetHeight(18)
   f.chips[i] = c
   return c
 end
