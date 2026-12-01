@@ -55,6 +55,8 @@ check("BRD door shows runs", LA.eval(f + '.doors[1]:IsShown()') == True)
 LA.execute(f + '.doors[4]:Click()')
 LA.execute('ADDON_NS.NowCard.moment = nil ADDON_NS.NowCard:Update()')
 check("clicked a BRD run: the whole list (" + str(LA.eval('#%s.portData' % f)) + ")", not LA.eval(f + '.doors[1]:IsShown()') and LA.eval('#%s.portData' % f) >= 18)
+faces = LA.eval('(function() local n = 0 for _, p in ipairs(%s.ports) do if p:IsShown() and p.face:IsShown() and p.face._portrait then n = n + 1 end end return n end)()' % f)
+check("real portraits drawn (" + str(faces) + ")", faces >= 6)
 errs = list(GA.ERRORS.values()) if hasattr(GA, "ERRORS") else []
 check("no errors " + str(errs[:2]), not errs)
 print("FAILS:", fails) if fails else print("OK boss strip")

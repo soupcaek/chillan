@@ -59,6 +59,10 @@ function methods:Clear() self._msgs = {} end
 function methods:GetMapID() return 1434 end
 function methods:Click() if self._scripts.OnClick then self._scripts.OnClick(self, "LeftButton") end end
 function methods:GetNumMessages() return #self._msgs end
+-- (1.4.84) like the game: a texture with a mask refuses new tex coords
+function methods:SetMask(m) self._mask = m end
+function methods:SetTexCoord(...) if self._mask then error("Texture:SetTexCoord(): Cannot set tex coords when texture has mask.") end end
+function SetPortraitTextureFromCreatureDisplayID(tex, id) tex._portrait = id end
 objMT.__index = function(t, k)
   if methods[k] then return methods[k] end
   if type(k) == "string" and k:match("^%u") then return noop end

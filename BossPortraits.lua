@@ -123,8 +123,9 @@ function BP.Set(tex, name)
   if not tex then return false end
   local look, id = BP.Look(name)
   if look and SetPortraitTextureFromCreatureDisplayID then
+    -- (the texture is cut round with a mask: the game refuses tex coords on it, so none are set)
     local ok = pcall(SetPortraitTextureFromCreatureDisplayID, tex, look)
-    if ok then tex:SetTexCoord(0, 1, 0, 1) return true end
+    if ok then return true end
   end
   if id and not look then lookUp(id) end
   return false
