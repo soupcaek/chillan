@@ -348,7 +348,7 @@ function BS:HideCard(fromHover)
   card.untilT = nil
   card:Hide()
 end
--- after a kill: the card slides out beside the run box for 6 seconds
+-- after a kill: the card shows in the top third of the screen for 10 seconds
 ns:Listen("BOSS_DOWN", function(name)
   local f = ns.NowCard and ns.NowCard.frame
   if not f or not f:IsShown() or ns.db.settings.dgBossCard == false then return end
@@ -359,8 +359,9 @@ ns:Listen("BOSS_DOWN", function(name)
     local v = r and r.killed and r.killed[name]
     data = { name = name, killed = true, secs = type(v) == "number" and v or nil }
   end
-  BS:ShowCard(nil, data, 6)
+  -- (1.4.85) in the middle of the screen, a third of the way down, for 10 seconds
+  BS:ShowCard(nil, data, 10)
   card:ClearAllPoints()
-  card:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, -4)
-  C_Timer.After(6.1, function() if card.untilT and GetTime() >= card.untilT then BS:HideCard() end end)
+  card:SetPoint("CENTER", UIParent, "TOP", 0, -math.floor((UIParent:GetHeight() or 768) / 3))
+  C_Timer.After(10.1, function() if card.untilT and GetTime() >= card.untilT then BS:HideCard() end end)
 end)
