@@ -360,7 +360,7 @@ ns:RegisterTab("settings", "Settings", "Gear", function(tab)
       local p = list[i]
       r:SetShown(p ~= nil)
       if p then
-        r.name:SetText(ns:PersonLabel(p))
+        r.name:SetText(ns:PersonLabelFull(p))
         r.btn:SetScript("OnClick", function() ns:SetMuted(p.pid, false) tab:Refresh() end)
       end
     end

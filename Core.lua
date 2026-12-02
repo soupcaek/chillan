@@ -945,8 +945,11 @@ function ns:ShortWho(p, char)
   return ns.Colorize(name, ns.ClassHex(c.class))
 end
 
--- "Lil Warrior" i klassefarge + " (Henrik)" dempet
-function ns:PersonLabel(p, char)
+-- (1.4.88) everywhere: the alias in class colour (the character's name when there's no alias)
+function ns:PersonLabel(p, char) return ns:ShortWho(p, char) end
+-- "Lil Warrior" i klassefarge + " (Henrik)" dempet – only where telling characters apart matters
+-- (the gang list in Settings and the gang table in Progress)
+function ns:PersonLabelFull(p, char)
   local c = (char and p and p.chars and p.chars[char]) or ns:PersonChar(p) or {}
   local name = ns.Colorize(c.name or (char and ns.ShortName(char)) or "?", ns.ClassHex(c.class))
   local alias = ns:PersonAlias(p)

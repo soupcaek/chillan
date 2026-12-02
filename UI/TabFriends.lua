@@ -248,7 +248,10 @@ ns:RegisterTab("friends", "Friends", "Friends", function(tab)
     l:SetPoint("TOPLEFT", 0, -(i - 1) * 22)
     local r = UI.Text(wkP.body, 12, nil, C.text)
     r:SetPoint("TOPRIGHT", 0, -(i - 1) * 22)
+    -- (1.4.88) the name gets the room left after the title, and is cut with "…" rather than overlap
+    r:SetPoint("LEFT", l, "RIGHT", 8, 0)
     r:SetJustifyH("RIGHT")
+    r:SetWordWrap(false)
     wkRows[i] = { l = l, r = r }
   end
   local function paintWeek()
@@ -260,7 +263,8 @@ ns:RegisterTab("friends", "Friends", "Friends", function(tab)
       if p and i < #wkRows then
         i = i + 1
         wkRows[i].l:SetText(ns.Colorize(def.name, def.color))
-        wkRows[i].r:SetText(ns:PersonLabel(p))
+        -- (1.4.88) the alias, like the rest of Chillan
+        wkRows[i].r:SetText(ns:ShortWho(p))
       end
     end
     for k = i + 1, #wkRows do wkRows[k].l:SetText("") wkRows[k].r:SetText("") end
