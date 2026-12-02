@@ -155,7 +155,7 @@ end
 function X:RunSummary(r)
   r = r or run
   if not r then return nil end
-  local n, total = ns.Bosses:Count(r.name, r.killed)
+  local n, total, _, extra = ns.Bosses:Count(r.name, r.killed)
   -- (1.4.81) the run's own loot and XP: when the card comes as you leave, the run is already closed
   local pr = ns.Pulse.RunFor and ns.Pulse:RunFor(r.start)
   if not pr then pr = select(2, ns.Pulse:Run()) end
@@ -176,7 +176,7 @@ function X:RunSummary(r)
   end
   local dur = (r.endAt or ns.Now()) - r.start
   local best = self:BestFor(r.name, r.raid and "RAID" or "DUNGEON")
-  return { name = r.name, raid = r.raid, dur = dur, bosses = n, total = total, deaths = r.deaths or 0,
+  return { name = r.name, raid = r.raid, dur = dur, bosses = n, total = total, extra = extra, deaths = r.deaths or 0,
     wipes = r.wipes or 0, xp = pr and pr.xp or 0, value = ns.Pulse:LootValue(pr),
     floor = floorName, floorN = floorN, fast = fastName, fastSecs = fastSecs,
     drop = bestDrop, dropQ = bestQ, record = best and dur < best and n >= (total or n) or false, best = best,

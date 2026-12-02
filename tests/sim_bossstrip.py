@@ -30,8 +30,8 @@ check("rares at the end (Jed, Valthalak)", "Jed Runewatcher?" in pd and pd.endsw
 cnt = LA.eval('(function() local n, t = ADDON_NS.Bosses:Count("Blackrock Spire", ADDON_NS.Extras:CurrentRun().killed) return n .. "/" .. t end)()')
 check("1/7 (Jed not counted) " + str(cnt), cnt == "1/7")
 LA.execute('ADDON_NS.Extras:BossDown("Jed Runewatcher", 20, "death")'); run(2)
-cnt = LA.eval('(function() local n, t = ADDON_NS.Bosses:Count("Blackrock Spire", ADDON_NS.Extras:CurrentRun().killed) return n .. "/" .. t end)()')
-check("Jed killed counts: 2/8 " + str(cnt), cnt == "2/8")
+cnt = LA.eval('(function() local n, t, _, x = ADDON_NS.Bosses:Count("Blackrock Spire", ADDON_NS.Extras:CurrentRun().killed) return ADDON_NS.Bosses.CountText(n, t, x) end)()')
+check("Jed killed: 1 / 7 (+1) " + str(cnt), cnt == "1 / 7 (+1)")
 check("boss card popped up", LA.eval('ChillanBossCard and ChillanBossCard:IsShown()') == True)
 check("card title", "Jed Runewatcher" in str(LA.eval('ChillanBossCard.title:GetText()')))
 # tiles

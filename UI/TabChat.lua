@@ -374,7 +374,7 @@ function ns.FeedGroupLine(g, kind)
         for _, pid in ipairs(bossPids(x)) do pids[#pids + 1] = pid end
       end
     end
-    local n, total = ns.Bosses:Count(last.a, killed)
+    local n, total, _, extra = ns.Bosses:Count(last.a, killed)
     local secs = lastBoss and tonumber(lastBoss.c)
     local t = (secs and secs > 0) and string.format(" %d:%02d", math.floor(secs / 60), secs % 60) or ""
     -- (1.4.76) not a record: how far off the gang's best it was
@@ -386,7 +386,7 @@ function ns.FeedGroupLine(g, kind)
       end
     end
     return I("Shield", "8FB8E8") .. names(pids) .. ns.Colorize(" · ", C.dim) .. ns.Colorize(ns.RunLabel(last.a, killed) .. " ", C.text)
-      .. ns.Colorize(n .. " / " .. (total or "?") .. " bosses", C.text)
+      .. ns.Colorize(ns.Bosses.CountText(n, total, extra) .. " bosses", C.text)
       .. (lastBoss and ns.Colorize(" · last " .. tostring(lastBoss.b) .. t, C.text2) or "")
       .. ((lastBoss and lastBoss.rec) and ns.Colorize(string.format(" · gang record! (was %d:%02d)", math.floor(lastBoss.rec / 60), lastBoss.rec % 60), C.gold) or "")
       .. ns.Colorize(" · since " .. date("%H:%M", g[1].t or time()), C.dim)

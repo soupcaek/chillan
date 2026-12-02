@@ -473,7 +473,7 @@ function R.Run(x)
   if not x then return nil end
   local nums = {
     { ns.Duration(x.dur or 0), "time inside" },
-    { (x.bosses or 0) .. ((x.total and x.total > 0) and ("/" .. x.total) or ""), "bosses" },
+    { (x.bosses or 0) .. ((x.total and x.total > 0) and ("/" .. x.total) or "") .. (((x.extra or 0) > 0) and (" (+" .. x.extra .. ")") or ""), "bosses" },
     { tostring(x.deaths or 0), (x.deaths == 1) and "death" or "deaths", (x.deaths or 0) > 0 and C.red or nil },
     { money(x.value or 0), "loot value" },
   }

@@ -532,7 +532,7 @@ local function momentRows(f, mo)
     f.head:SetText(head)
     f.head:SetTextColor(hex(x.raid and "F0A060" or "8FB8E8"))
     f.big:SetText(ns.Duration(x.dur or 0))
-    f.bigSub:SetText(x.bosses .. " / " .. (x.total or "?") .. " bosses" .. ((x.best and x.record) and (" · old record " .. ns.Duration(x.best)) or (x.best and (" · gang best " .. ns.Duration(x.best)) or "")))
+    f.bigSub:SetText(ns.Bosses.CountText(x.bosses, x.total, x.extra) .. " bosses" .. ((x.best and x.record) and (" · old record " .. ns.Duration(x.best)) or (x.best and (" · gang best " .. ns.Duration(x.best)) or "")))
     local bits = {}
     if (x.xp or 0) > 0 then bits[#bits + 1] = ns.Num(x.xp) .. " XP" end
     if (x.value or 0) > 0 then bits[#bits + 1] = goldText(x.value) .. " loot" end

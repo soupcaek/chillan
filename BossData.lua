@@ -320,7 +320,7 @@ ns.BOSS_DATA = {
   } },
   { name = "Scholomance", inst = 289, wings = {
     { bosses = {
-      { "Kirtonos the Herald", enc = { 2805 } },
+      { "Kirtonos the Herald", enc = { 2805 }, opt = true },   -- (1.4.88) summoned: optional in the journal
       { "Jandice Barov", enc = { 2804 } },
       { "Rattlegore", enc = { 2811 } },
       { "Marduk Blackpool", enc = { 2809 } },
@@ -414,7 +414,7 @@ ns.BOSS_DATA = {
       { "Morphaz", enc = { 3586, 490 } },
       { "Hazzas", enc = { 3585, 491 } },
       { "Shade of Eranikus", enc = { 3584, 493 } },
-      { "Avatar of Hakkar", enc = { 3583, 492 } },
+      { "Avatar of Hakkar", enc = { 3583, 492 }, opt = true },  -- (1.4.88) optional in the journal
       { "Spawn of Hakkar", opt = true },
     } },
   } },

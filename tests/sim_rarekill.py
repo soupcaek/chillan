@@ -30,8 +30,8 @@ FIRE("PLAYER_TARGET_CHANGED")''')
 check("an old main-boss corpse doesn't count", "Highlord Omokk" not in killed())
 # looting a normal mob: nothing
 LA.execute('GetLootSourceInfo = function() return "Creature-0-1-2-3-1234-00005", 1 end FIRE("LOOT_READY")')
-cnt = LA.eval('(function() local n, t = ADDON_NS.Bosses:Count("Blackrock Spire", ADDON_NS.Extras:CurrentRun().killed) return n .. "/" .. t end)()')
-check("3 rares count: 3/12 " + str(cnt), cnt == "3/12")
+cnt = LA.eval('(function() local n, t, _, x = ADDON_NS.Bosses:Count("Blackrock Spire", ADDON_NS.Extras:CurrentRun().killed) return ADDON_NS.Bosses.CountText(n, t, x) end)()')
+check("3 rares: 0 / 9 (+3) " + str(cnt), cnt == "0 / 9 (+3)")
 errs = list(GA.ERRORS.values()) if hasattr(GA, "ERRORS") else []
 check("no errors " + str(errs[:2]), not errs)
 print("FAILS:", fails) if fails else print("OK rare kills")

@@ -246,8 +246,9 @@ for _, d in ipairs({
   { key = "bossesx", name = "Bosses x / y", tip = "Hover: the bosses here, the ones you've killed struck through", get = function()
     local r = P():Run()
     if not r then return "–", "bosses" end
-    local n, total = ns.Bosses:Count(r.name, r.killed)
-    return n .. " / " .. (total or "?"), "bosses"
+    local n, total, _, extra = ns.Bosses:Count(r.name, r.killed)
+    -- (1.4.88) rares and optional bosses aren't in the total: they show as "+1" under it
+    return n .. " / " .. (total or "?"), (extra or 0) > 0 and ("bosses · +" .. extra .. " rare") or "bosses"
   end, hover = function(owner) T:BossList(owner) end },
   { key = "lootval", name = "Loot value this run", hover = function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")

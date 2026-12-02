@@ -509,14 +509,24 @@ function B:RunName(instance, killed)
 end
 
 -- "3 / 8" for the box (or "3 / ?" when we don't know how many there are)
+-- (1.4.88) n / total are the main bosses only; rares and optional bosses killed come back as extra
+-- (shown as "7 / 12 (+1)")
 function B:Count(instance, killed)
   local list, _, known = self:For(instance, killed, true)
-  local n, total = 0, 0
+  local n, total, extra = 0, 0, 0
   for _, b in ipairs(list) do
-    if b.killed then n = n + 1 end
-    if b.killed or not b.opt then total = total + 1 end   -- an optional boss counts once it's dead
+    if b.opt then
+      if b.killed then extra = extra + 1 end
+    else
+      total = total + 1
+      if b.killed then n = n + 1 end
+    end
   end
-  return n, (known or total > n) and total or nil, list
+  return n, (known or total > n) and total or nil, list, extra
+end
+-- "7 / 12 (+1)"
+function B.CountText(n, total, extra)
+  return n .. " / " .. (total or "?") .. ((extra or 0) > 0 and (" (+" .. extra .. ")") or "")
 end
 
 -- the next boss you haven't killed (by list order)
