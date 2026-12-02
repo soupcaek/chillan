@@ -220,6 +220,7 @@ function X.StartRun(name, raid, keep)
   run.gangLoot = run.gangLoot or {}
   run.seen = ns.Now()
   ns.db.curRun = run
+  X.foughtAt = {}
 end
 local function onWorld()
   local inInst, kind = ns.S(IsInInstance)
@@ -491,13 +492,24 @@ local function isBossName(name)
 end
 -- a boss that's dead now on a unit: counts only when it was fought just now (not an old corpse
 -- from earlier in the same lockout)
+-- (1.4.88) fought this run (kept until the run ends), or any fight ended in the last 3 minutes
+X.foughtAt = {}
+function X.Recent(name)
+  local t = GetTime()
+  if name and X.foughtAt[name] and t - X.foughtAt[name] < 900 then return true end
+  if X.combatAt then return true end
+  return X.combatEndAt ~= nil and t - X.combatEndAt < 180
+end
 local function checkDead(u, dyingNow)
   local name = bossOfUnit(u)
   if not name or run.killed[name] then return end
   -- seen in this fight, or (a hidden party kill just now) something died this very moment in combat.
   -- (1.4.86) A rare needn't be: it has no encounter, and its corpse in this instance is this run's.
-  local fresh = X.engagedAt[name] or (dyingNow and X.combatAt)
-  local rare = ns.Bosses.IsRare and ns.Bosses.IsRare(run.name, name)
+  -- (1.4.88) also: fought earlier in this run, or a fight ended in the last 3 minutes (the last mob's
+  -- nameplate goes just after combat ends; a corpse is looked at after the fight), or a boss with no
+  -- encounter (Ogom)
+  local fresh = X.engagedAt[name] or (dyingNow and X.combatAt) or X.Recent(name)
+  local rare = (ns.Bosses.IsRare and ns.Bosses.IsRare(run.name, name)) or (ns.Bosses.NoEncounter and ns.Bosses.NoEncounter(name))
   if not fresh and not rare then return end
   local okD, dead = pcall(UnitIsDead, u)
   if okD and dead == true then X:BossDown(name, nil, "seen") end
@@ -518,7 +530,7 @@ local function noteEngaged(unit)
   local okD, dead = pcall(UnitIsDead, unit)
   if okD and dead == true then return end
   local ok, inCombat = pcall(UnitAffectingCombat, unit)
-  if ok and inCombat == true then X.engagedAt[name] = GetTime() end
+  if ok and inCombat == true then X.engagedAt[name] = GetTime() X.foughtAt[name] = GetTime() end
 end
 -- (1.4.86) a nameplate goes when its unit dies: look at it one last time
 ns:On("NAME_PLATE_UNIT_REMOVED", function(unit)
@@ -533,7 +545,12 @@ local function rareFromLoot()
     local ok, guid = pcall(GetLootSourceInfo, slot)
     local npc = ok and npcOf(guid)
     local name = npc and ns.BOSS_NPC and ns.BOSS_NPC[npc]
-    if name and not run.killed[name] and ns.Bosses.IsRare(run.name, name) then X:BossDown(name, nil, "loot") end
+    -- (1.4.88) any boss of this dungeon: a rare or one with no encounter always; a main boss when
+    -- it was fought or a fight just ended (looting its corpse right after the fight)
+    if name and not run.killed[name] and ns.Bosses:InDungeon(run.name, name)
+      and (ns.Bosses.IsRare(run.name, name) or ns.Bosses.NoEncounter(name) or X.Recent(name)) then
+      X:BossDown(name, nil, "loot")
+    end
   end
 end
 ns:On("LOOT_READY", function() pcall(rareFromLoot) end)
@@ -554,6 +571,7 @@ ns:On("PLAYER_REGEN_DISABLED", function()
   C_Timer.After(0.5, function() if run then for _, u in ipairs(SCAN) do pcall(noteEngaged, u) end end end)
 end)
 ns:On("PLAYER_REGEN_ENABLED", function()
+  X.combatEndAt = GetTime()
   pcall(X.ScanDead)
   C_Timer.After(1, function() pcall(X.ScanDead) X.combatAt = nil X.engagedAt = {} end)
 end)
