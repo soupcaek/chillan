@@ -2,6 +2,12 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.88", date = "03.12", items = {
+    "Boss counts are the main bosses only: \"7 / 12 (+1)\", where +1 is rares and optional bosses killed. Kirtonos and the Avatar of Hakkar are optional, like in the game's journal",
+    "Bosses the game gives no encounter (Ogom in Sunken Temple) count like rares, and a boss dying just as combat ends or looted right after the fight counts (Hazzas)",
+    "Wins to Exalted from your last 10 wins, so it follows what a win gives you now",
+    "Aliases everywhere in the feed and popups (the full name only in the gang lists)",
+    "This week: no more overlapping names" } },
   { v = "1.4.87", date = "02.12", items = {
     "Everyone's stats travel between friends: you get the newest numbers (stats, detail page, PvP, professions, achievements, level history) even when the owner is offline",
     "Quiet by design: at login and every 15 minutes one friend is asked, and only newer numbers come back; the owner's own numbers always win",
