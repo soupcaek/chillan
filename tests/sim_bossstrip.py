@@ -34,6 +34,9 @@ cnt = LA.eval('(function() local n, t, _, x = ADDON_NS.Bosses:Count("Blackrock S
 check("Jed killed: 1 / 7 (+1) " + str(cnt), cnt == "1 / 7 (+1)")
 check("boss card popped up", LA.eval('ChillanBossCard and ChillanBossCard:IsShown()') == True)
 check("card title", "Jed Runewatcher" in str(LA.eval('ChillanBossCard.title:GetText()')))
+check("popup has an × and can be dragged", LA.eval('ChillanBossCard.close:IsShown()') == True and LA.eval('ChillanBossCard.popup') == True)
+LA.execute('ChillanBossCard.close:Click()')
+check("× closes it", LA.eval('ChillanBossCard:IsShown()') == False)
 # tiles
 LA.execute('ADDON_NS.Extras:CurrentRun().start = ADDON_NS.Now() - 700')
 v, sub = LA.eval('(function() for _, d in ipairs(ADDON_NS.Tiles.DEFS) do if d.key == "runtime" then return d.get() end end end)()')[:2] if False else (None, None)

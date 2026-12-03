@@ -234,7 +234,34 @@ local function makeCard()
   card.title:SetWordWrap(false)
   card.foot = UI.Text(card.panel, 10, "semi", GOLD)
   card.rows = {}
+  -- (1.4.89) after a kill: an × to close it, and it can be dragged where you want it (remembered)
+  card.close = CreateFrame("Button", nil, card.panel)
+  card.close:SetSize(18, 18)
+  card.close:SetPoint("TOPRIGHT", -3, -3)
+  card.close.t = UI.Text(card.close, 14, "bold", C.muted)
+  card.close.t:SetPoint("CENTER", 0, 1)
+  card.close.t:SetText("×")
+  card.close:SetScript("OnEnter", function(self) self.t:SetTextColor(hex(C.text)) end)
+  card.close:SetScript("OnLeave", function(self) self.t:SetTextColor(hex(C.muted)) end)
+  card.close:SetScript("OnClick", function() card.untilT = nil card:Hide() end)
+  card.close:Hide()
+  card:SetMovable(true)
+  card:SetClampedToScreen(true)
+  card:RegisterForDrag("LeftButton")
+  card:SetScript("OnDragStart", function(self) if self.popup then self:StartMoving() end end)
+  card:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local x, y = self:GetCenter()
+    if x and y then ns.db.bossCardPos = { x = math.floor(x), y = math.floor(y) } end
+  end)
   card:Hide()
+end
+-- hover (beside a portrait, clicks go through) or popup (after a kill: × and dragging)
+local function cardMode(popup)
+  card.popup = popup
+  card:EnableMouse(popup and true or false)
+  card.close:SetShown(popup and true or false)
+  card.title:SetPoint("RIGHT", card, "RIGHT", popup and -24 or -10, 0)
 end
 
 -- the facts for one boss: its fight, the gang's best, when in the run it died
@@ -291,6 +318,7 @@ function BS:ShowCard(anchor, b, secs)
   if anchor then card:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6) end
   card:SetClampedToScreen(true)
   card.untilT = secs and (GetTime() + secs) or nil
+  cardMode(secs ~= nil)
   card:SetAlpha(1)
   card:Show()
 end
@@ -311,9 +339,20 @@ ns:Listen("BOSS_DOWN", function(name)
     local v = r and r.killed and r.killed[name]
     data = { name = name, killed = true, secs = type(v) == "number" and v or nil }
   end
-  -- (1.4.85) in the middle of the screen, a third of the way down, for 10 seconds
+  -- (1.4.89) high up in the middle of the screen (or where you dragged it), for 10 seconds – longer
+  -- while the mouse is on it
   BS:ShowCard(nil, data, 10)
   card:ClearAllPoints()
-  card:SetPoint("CENTER", UIParent, "TOP", 0, -math.floor((UIParent:GetHeight() or 768) / 3))
-  C_Timer.After(10.1, function() if card.untilT and GetTime() >= card.untilT then BS:HideCard() end end)
+  local pos = ns.db.bossCardPos
+  if pos and pos.x and pos.y then
+    card:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos.x, pos.y)
+  else
+    card:SetPoint("CENTER", UIParent, "TOP", 0, -math.floor((UIParent:GetHeight() or 768) / 7))
+  end
+  local function check()
+    if not card:IsShown() or not card.untilT then return end
+    if card:IsMouseOver() then card.untilT = GetTime() + 2 end
+    if GetTime() >= card.untilT then BS:HideCard() else C_Timer.After(0.5, check) end
+  end
+  C_Timer.After(10.1, check)
 end)
