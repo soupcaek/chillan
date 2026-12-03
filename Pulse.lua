@@ -1129,7 +1129,13 @@ function P.NoteBGRep(b)
   if gained < 0 or gained > 6000 then return end
   ns.db.bgRep = ns.db.bgRep or {}
   local t = ns.db.bgRep[b.repFid] or { wN = 0, wSum = 0, lN = 0, lSum = 0 }
-  if b.won == true then t.wN, t.wSum = t.wN + 1, t.wSum + gained
+  if b.won == true then
+    t.wN, t.wSum = t.wN + 1, t.wSum + gained
+    -- (1.4.88) the last 10 wins: what a win gives you now (older wins at a lower level or after a
+    -- reload mid-game dragged the all-time average down)
+    t.recent = t.recent or {}
+    table.insert(t.recent, gained)
+    while #t.recent > 10 do table.remove(t.recent, 1) end
   elseif b.won == false then t.lN, t.lSum = t.lN + 1, t.lSum + gained
   else return end
   ns.db.bgRep[b.repFid] = t
@@ -1159,13 +1165,26 @@ function P:BGRep(anyTime)
     if g > 0 and g < 6000 then wN, wSum = wN + 1, wSum + g end
   end
   local avgW = wN > 0 and math.floor(wSum / wN) or (info and info.def or 300)
+  -- (1.4.88) from the last wins once there are 3 of them (with a win not yet recorded counted too)
+  local rec = {}
+  for _, g in ipairs(t.recent or {}) do rec[#rec + 1] = g end
+  if b and b.repFid == fid and b.won == true and b.rep0 then
+    local g = r.value - b.rep0
+    if g > 0 and g < 6000 then rec[#rec + 1] = g end
+  end
+  while #rec > 10 do table.remove(rec, 1) end
+  if #rec >= 3 then
+    local sum = 0
+    for _, g in ipairs(rec) do sum = sum + g end
+    avgW = math.floor(sum / #rec)
+  end
   local avgL = t.lN > 0 and math.floor(t.lSum / t.lN) or nil
   local left = math.max(0, EXALTED - r.value)
   local game = (b and b.repFid == fid and b.rep0) and math.max(0, r.value - b.rep0) or nil
   local fname = ns.ShortFaction(r.name or "")
   return { fid = fid, name = r.name, short = fname, value = r.value, left = left, exalted = left == 0,
     reaction = r.reaction, standing = P.StandingName(r.reaction), min = r.min, max = r.max,
-    avgW = avgW, wN = wN, avgL = avgL, lN = t.lN, estimated = wN == 0,
+    avgW = avgW, wN = wN, avgLast = (#rec >= 3) and #rec or nil, avgL = avgL, lN = t.lN, estimated = wN == 0,
     winsLeft = avgW > 0 and math.ceil(left / avgW) or nil, game = game, inBG = b ~= nil, bg = info and info.short }
 end
 

@@ -1012,7 +1012,7 @@ function N:Tooltip(owner)
     local rep = P:BGRep()
     if rep and not rep.exalted then
       GameTooltip:AddDoubleLine(rep.short, ns.Num(rep.left or 0) .. " rep left", 1, 1, 1, 1, 1, 1)
-      if (rep.wN or 0) > 0 then GameTooltip:AddDoubleLine("Average per win", "+" .. ns.Num(rep.avgW) .. " (" .. ns.Plural(rep.wN, "win") .. ")", 0.6, 0.63, 0.66, 1, 1, 1) end
+      if (rep.wN or 0) > 0 then GameTooltip:AddDoubleLine("Average per win", "+" .. ns.Num(rep.avgW) .. " (" .. (rep.avgLast and ("last " .. rep.avgLast .. " wins") or ns.Plural(rep.wN, "win")) .. ")", 0.6, 0.63, 0.66, 1, 1, 1) end
       if (rep.game or 0) > 0 then GameTooltip:AddDoubleLine("This game", "+" .. ns.Num(rep.game), 0.6, 0.63, 0.66, 0.4, 0.85, 0.5) end
     end
     local wk, rank, prog = P:Week()
