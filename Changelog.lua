@@ -2,6 +2,8 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.89", date = "03.12", items = {
+    "The boss card after a kill shows higher up, has an × to close it, and can be dragged where you want it (remembered); it stays while the mouse is on it" } },
   { v = "1.4.88", date = "03.12", items = {
     "Boss counts are the main bosses only: \"7 / 12 (+1)\", where +1 is rares and optional bosses killed. Kirtonos and the Avatar of Hakkar are optional, like in the game's journal",
     "Bosses the game gives no encounter (Ogom in Sunken Temple) count like rares, and a boss dying just as combat ends or looted right after the fight counts (Hazzas)",
