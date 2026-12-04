@@ -662,6 +662,7 @@ end
 
 -- (1.4.55) PvP mode: the window is as tall as what it shows, the width stays yours. Your own size
 -- comes back when you leave. Not changed in a fight while the carrier buttons sit on it.
+B.PVP_W = 370
 function B:Fit()
   local E = ns.EventWindow
   local ef = E and E.frame
@@ -670,10 +671,16 @@ function B:Fit()
   local top, sepB = ef:GetTop(), E.sep and E.sep:GetBottom()
   local head = (top and sepB and not ns.isSecret(top) and not ns.isSecret(sepB)) and (top - sepB) or 40
   local want = math.floor(math.max(60, math.min(600, head + 8 + self.contentH + 10)))
-  if math.abs((ef:GetHeight() or 0) - want) >= 1 then
-    ef:SetHeight(want)
-    if ns.Overlays and ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
+  local changed = false
+  if math.abs((ef:GetHeight() or 0) - want) >= 1 then ef:SetHeight(want) changed = true end
+  -- (1.4.91) narrower in PvP mode (the top now only says "PvP mode"); your own width if it's narrower,
+  -- and your own width back when you leave. Docked under the main window, the dock decides.
+  if not ef.noMove then
+    local own = (ns.db.settings.evSize and ns.db.settings.evSize.w) or B.PVP_W
+    local w = math.min(own, B.PVP_W)
+    if math.abs((ef:GetWidth() or 0) - w) >= 1 then ef:SetWidth(w) changed = true end
   end
+  if changed and ns.Overlays and ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
 end
 
 -- the secure buttons can only be shown, hidden or changed outside combat
@@ -726,6 +733,7 @@ function B:Apply()
       local S = ns.db.settings
       local sz = S.evSize or { w = 380, h = 210 }
       if not S.evMin then E.frame:SetHeight(E.frame.noMove and (S.evDockH or sz.h) or sz.h) end
+      if not E.frame.noMove and sz.w then E.frame:SetWidth(sz.w) end
       if ns.Overlays and ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
     elseif was then
       self.restoreLater = true

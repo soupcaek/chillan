@@ -1210,7 +1210,8 @@ end
 function ns.PausedLabel()
   if not ns.CommBlind() then return nil end
   -- (1.4.73) only the gang sync pauses (the game blocks addon messages in instances); the rest works
-  return "PvP mode · gang sync paused"
+  -- (1.4.91) just "PvP mode" (hover it for what pauses), so the window can be narrower
+  return "PvP mode"
 end
 ns.PAUSED_TIP = "The game blocks addon messages inside battlegrounds, so gang chat, online status and sharing pause here. Everything syncs again when you leave."
 
