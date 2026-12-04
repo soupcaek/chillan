@@ -425,8 +425,14 @@ DJ.Record = record
 -- whole run (secs, run or record)
 function DJ:Summary(key)
   local runs = self:Runs(key)
+  -- the runs known in detail, plus each one's counted runs that aren't among them (Kenny's and Eirik's
+  -- separate runs are two, not "the most anyone has")
   local n = #runs
-  for _, c in pairs(tallies(key)) do if c > n then n = c end end
+  for pid, c in pairs(tallies(key)) do
+    local known = 0
+    for _, r in ipairs(runs) do if has(r.who, pid) then known = known + 1 end end
+    if c > known then n = n + (c - known) end
+  end
   local fast
   for _, r in ipairs(runs) do
     if DJ.Whole(r) and r.dur > 0 and (not fast or r.dur < fast.dur) then fast = { dur = r.dur, by = r.by, run = r } end

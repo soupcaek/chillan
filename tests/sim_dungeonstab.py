@@ -75,7 +75,7 @@ table.insert(N.db.runs, { start = now - 20000, dur = 2600, endAt = now - 17400, 
 N.db.pveTally = { v = 2, seen = {}, p = { [%r] = { runs = 9, raids = 0, bosses = 0, where = { ["Stratholme · Service Entrance"] = 9 } } } }
 ''' % other)
 st = LA.eval('(function() local n, f = ADDON_NS.DJ:Summary("Stratholme") local m, b = ADDON_NS.DJ:Mine("Stratholme") return n .. "/" .. tostring(f) .. "/" .. m .. "/" .. tostring(b) end)()')
-check("Strat: 9 runs (a friend's count), your whole run 35:00 is the best (" + st + ")", st == "9/2100/1/2100")
+check("Strat: 10 runs (yours + a friend's 9 counted), your whole run 35:00 is the best (" + st + ")", st == "10/2100/1/2100")
 lb = LA.eval('#ADDON_NS.DJ:Runs("LowerBlackrockSpire")')
 check("a kept BRS run with Omokk lands in LBRS (" + str(lb) + ")", lb == 1)
 bar = LA.eval('(function() for _, b in ipairs(ADDON_NS.DJ:Bosses("Stratholme")) do if b.name == "Baron Rivendare" then return b.n .. "/" .. tostring(b.mine) end end end)()')
