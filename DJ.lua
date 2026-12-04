@@ -194,7 +194,7 @@ DJ.ListName = listName
 function DJ:Add(item)
   if not item or not item.id or not ns.Bosses then return end
   local k = item.kind
-  if k ~= "DUNGEON" and k ~= "RAID" and k ~= "BOSS" and k ~= "LOOT" then return end
+  if k ~= "DUNGEON" and k ~= "RAID" and k ~= "BOSS" and k ~= "LOOT" and k ~= "DEAD" then return end
   local s = db()
   if s.seen[item.id] then return end
   s.seen[item.id] = item.t or true
@@ -204,6 +204,15 @@ function DJ:Add(item)
     if id and q >= 3 then
       table.insert(s.loot, { t = item.t or ns.Now(), pid = item.pid, id = id, q = q })
       while #s.loot > LOOT_KEPT do table.remove(s.loot, 1) end
+    end
+    return
+  end
+  if k == "DEAD" then
+    -- a death in a dungeon (which side is found later from the runs, for Blackrock Spire and Dire Maul)
+    s.dead = s.dead or {}
+    if type(item.a) == "string" and item.a ~= "" then
+      table.insert(s.dead, { t = item.t or ns.Now(), pid = item.pid, inst = item.a })
+      while #s.dead > 600 do table.remove(s.dead, 1) end
     end
     return
   end
@@ -222,6 +231,9 @@ function DJ:Add(item)
   local run = { t = item.t or ns.Now(), dur = tonumber(item.b) or 0, deaths = tonumber(item.c) or 0, bosses = bosses,
     name = tostring(item.a), by = item.pid, who = k == "RAID" and { item.pid } or members(item), raid = k == "RAID" or nil }
   if k == "RAID" then run.deaths, run.wipes = nil, tonumber(item.c) or 0 end
+  -- (dev3) the poster's loot value, "~silver" at the end of the member list
+  local v = tonumber(tostring(item.d or ""):match("~(%d+)"))
+  if v then run.value = v * 100 end
   s.runs[key] = s.runs[key] or {}
   table.insert(s.runs[key], run)
   table.sort(s.runs[key], function(a, b) return a.t > b.t end)
@@ -243,6 +255,29 @@ end
 -- your own runs (kept by the run tracker with every boss and its time): which dungeon each was
 ---------------------------------------------------------------------------
 local ownCache, ownStamp = nil, nil
+-- a gang member by a character's short name ("Lil" → Henrik's pid)
+local charIndex, charStamp
+function DJ.PidOfChar(char)
+  char = tostring(char or ""):match("^([^%-]+)")
+  if not char then return nil end
+  local n = 0
+  for _ in pairs(ns.db.people or {}) do n = n + 1 end
+  if not charIndex or charStamp ~= n then
+    charIndex, charStamp = {}, n
+    for pid, p in pairs(ns.db.people or {}) do
+      for full, ch in pairs(type(p.chars) == "table" and p.chars or {}) do
+        local short = (type(ch) == "table" and ch.name) or tostring(full):match("^([^%-]+)")
+        if short then
+          charIndex[short:lower()] = pid
+          local first = short:match("^(%S+)")
+          if first and not charIndex[first:lower()] then charIndex[first:lower()] = pid end
+        end
+      end
+      if p.main then charIndex[tostring(p.main):match("^([^%-]+)"):lower()] = pid end
+    end
+  end
+  return charIndex[char:lower()]
+end
 local function ownKey(r)
   local key = DJ.KeyFor(r.name)
   if key then return key end
@@ -293,8 +328,19 @@ local function own()
     if type(r.members) == "table" then for _, pid in ipairs(r.members) do who[#who + 1] = pid end end
     if not has(who, ns.pid) then table.insert(who, 1, ns.pid) end
     out[key] = out[key] or {}
+    -- each gang member's deaths (the run keeps them by character name, pugs too)
+    local died
+    if type(r.deathsBy) == "table" then
+      died = {}
+      for _, pid in ipairs(who) do died[pid] = 0 end
+      for char, c in pairs(r.deathsBy) do
+        local pid = DJ.PidOfChar(char)
+        if pid and died[pid] then died[pid] = died[pid] + (tonumber(c) or 0) end
+      end
+    end
     table.insert(out[key], { t = r.endAt or r.leftAt or (r.start + r.dur), dur = r.dur, deaths = tonumber(r.deaths) or 0,
-      wipes = tonumber(r.wipes), bosses = n, name = name, by = ns.pid, who = who, killed = killed, own = true, raid = r.raid or nil })
+      wipes = tonumber(r.wipes), bosses = n, name = name, by = ns.pid, who = who, killed = killed, own = true, raid = r.raid or nil,
+      value = tonumber(r.value), died = died, start = r.start })
   end
   for _, r in ipairs(list) do add(r) end
   if curDone and not (list[#list] and list[#list].start == curDone.start) then add(curDone) end
@@ -405,6 +451,60 @@ function DJ:Mine(key, pid)
   return n, best
 end
 
+-- each gang member's deaths here: { [pid] = { deaths, runs } } — from your own runs (who died, by name)
+-- and the gang's death posts made in this dungeon that your runs don't already hold
+local function deathsHere(key)
+  local d = DJ.byKey[key]
+  local per = {}
+  local function get(pid) local x = per[pid] if not x then x = { deaths = 0, runs = 0 } per[pid] = x end return x end
+  local mine = own()[key] or {}
+  for _, r in ipairs(mine) do
+    if r.died then for pid, c in pairs(r.died) do local x = get(pid) x.deaths = x.deaths + c x.runs = x.runs + 1 end end
+  end
+  local runs = DJ:Runs(key)
+  for _, e in ipairs(db().dead or {}) do
+    local k = DJ.KeyFor(e.inst)
+    local inRun
+    if not k and d and bare((ns.Bosses.Split(e.inst))) == bare(d.boss) then
+      -- Blackrock Spire / Dire Maul: the side from a run of theirs at that time
+      for _, r in ipairs(runs) do
+        if has(r.who, e.pid) and e.t >= r.t - (r.dur or 0) - 60 and e.t <= r.t + 120 then k = key break end
+      end
+    end
+    if k == key then
+      for _, r in ipairs(mine) do
+        if r.died and r.died[e.pid] and e.t >= r.t - r.dur - 60 and e.t <= r.t + 300 then inRun = true break end
+      end
+      if not inRun then get(e.pid).deaths = get(e.pid).deaths + 1 end
+    end
+  end
+  return per
+end
+DJ.DeathsHere = deathsHere
+
+-- the dungeon's numbers: average loot a run, average whole run, time spent, deaths, the most deaths
+function DJ:Stats(key)
+  local runs = self:Runs(key)
+  local st = { lootN = 0, lootSum = 0, clearN = 0, clearSum = 0, time = 0, deaths = 0, wipes = 0, runs = #runs }
+  for _, r in ipairs(runs) do
+    if r.value and r.value > 0 then st.lootN = st.lootN + 1 st.lootSum = st.lootSum + r.value end
+    if DJ.Whole(r) and (r.dur or 0) > 0 then st.clearN = st.clearN + 1 st.clearSum = st.clearSum + r.dur end
+    st.time = st.time + (r.dur or 0)
+    st.wipes = st.wipes + (tonumber(r.wipes) or 0)
+  end
+  st.loot = st.lootN > 0 and math.floor(st.lootSum / st.lootN) or nil
+  st.clear = st.clearN > 0 and math.floor(st.clearSum / st.clearN) or nil
+  local most
+  for pid, x in pairs(deathsHere(key)) do
+    if ns.db.people and ns.db.people[pid] then
+      st.deaths = st.deaths + x.deaths
+      if x.deaths > 0 and (not most or x.deaths > most.n) then most = { pid = pid, n = x.deaths } end
+    end
+  end
+  st.most = most
+  return st
+end
+
 -- the leaderboard: most runs, fastest whole run, fewest deaths a run (3 runs or more)
 function DJ:Board(key)
   local per = {}
@@ -424,6 +524,11 @@ function DJ:Board(key)
   for pid, c in pairs(tallies(key)) do
     local x = get(pid)
     if c > x.runs then x.runs = c end
+  end
+  -- deaths a run: each one's own deaths (known for your runs), not the whole group's
+  for pid, x in pairs(per) do x.deaths, x.counted = 0, 0 end
+  for _, r in ipairs(own()[key] or {}) do
+    if r.died then for pid, c in pairs(r.died) do local x = get(pid) x.deaths = x.deaths + c x.counted = x.counted + 1 end end
   end
   local rec = record(key)
   if rec and rec.pid then

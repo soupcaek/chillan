@@ -183,6 +183,19 @@ function X:RunSummary(r)
     gangLoot = r.gangLoot }
 end
 
+-- (1.4.90) the run's loot value (vendor, in copper) for the Dungeons tab; travels with the run's post as
+-- "~silver" at the end of the member list (old versions find no person by that and skip it)
+local function runValue(r)
+  local pr = ns.Pulse and ns.Pulse.RunFor and ns.Pulse:RunFor(r.start)
+  return pr and math.floor(ns.Pulse:LootValue(pr) or 0) or nil
+end
+local function withValue(members, r)
+  local v = runValue(r)
+  local list = table.concat(members, ",")
+  if v and v > 0 then list = list .. ",~" .. math.floor(v / 100) end
+  return list
+end
+
 local function finishRun()
   if not run then return end
   local r = run
@@ -192,6 +205,7 @@ local function finishRun()
   if dur < 180 or r.bosses == 0 then return end
   r.dur = dur
   r.members = gangInGroup()
+  r.value = runValue(r)
   ns.db.runs = ns.db.runs or {}
   ns.PushCapped(ns.db.runs, r, 60)
   table.sort(r.members)
@@ -205,7 +219,7 @@ local function finishRun()
       local _, total = ns.Bosses:Count(r.name, r.killed)
       ns.Tracker:Event("RAID", r.name, math.floor(dur), r.wipes or 0, r.bosses .. "/" .. (total or "?") .. "|" .. #r.members)
     else
-      ns.Tracker:Event("DUNGEON", ns.Bosses:RunName(r.name, r.killed), math.floor(dur), r.deaths, r.bosses .. "|" .. table.concat(r.members, ","))
+      ns.Tracker:Event("DUNGEON", ns.Bosses:RunName(r.name, r.killed), math.floor(dur), r.deaths, r.bosses .. "|" .. withValue(r.members, r))
     end
   end
 end
@@ -460,7 +474,7 @@ function X:BossDown(name, secs, how, fightDeaths)
       if r.raid then
         ns.Tracker:Event("RAID", r.name, dur, r.wipes or 0, r.bosses .. "/" .. (total or "?") .. "|" .. #members)
       else
-        ns.Tracker:Event("DUNGEON", ns.Bosses:RunName(r.name, r.killed), dur, r.deaths, r.bosses .. "|" .. table.concat(members, ","))
+        ns.Tracker:Event("DUNGEON", ns.Bosses:RunName(r.name, r.killed), dur, r.deaths, r.bosses .. "|" .. withValue(members, r))
       end
     end)
   end

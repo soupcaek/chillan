@@ -615,7 +615,7 @@ function Data:ApplyEvent(id, pid, char, kind, t, a, b, c, d)
   -- (1.4.72) dungeons, raids and bosses per person, for the Player page
   if ns.PvETally and (kind == "DUNGEON" or kind == "RAID" or kind == "BOSS") then pcall(ns.PvETally.Add, ns.PvETally, item) end
   -- (1.4.90) and per dungeon, for the Dungeons tab (runs, boss kills and the loot)
-  if ns.DJ and (kind == "DUNGEON" or kind == "RAID" or kind == "BOSS" or kind == "LOOT") then pcall(ns.DJ.Add, ns.DJ, item) end
+  if ns.DJ and (kind == "DUNGEON" or kind == "RAID" or kind == "BOSS" or kind == "LOOT" or kind == "DEAD") then pcall(ns.DJ.Add, ns.DJ, item) end
   if not p.main then
     p.main = char
     p.chars[char] = p.chars[char] or { name = ns.ShortName(char) }

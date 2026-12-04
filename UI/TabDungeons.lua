@@ -332,7 +332,26 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
 
   local secBoss = UI.Section(gContent, "Bosses · gang records")
   local secRuns = UI.Section(gContent, "Run history")
+  local secStats = UI.Section(gContent, "Dungeon stats")
   local secBoard = UI.Section(gContent, "Leaderboard")
+  local statRows = pool(function()
+    local r = CreateFrame("Frame", nil, secStats.body)
+    r:SetHeight(20)
+    r:EnableMouse(true)
+    r.k = UI.Text(r, 12, nil, C.muted)
+    r.k:SetPoint("LEFT", 0, 0)
+    r.v = UI.Text(r, 12, "semi", C.text)
+    r.v:SetPoint("RIGHT", 0, 0)
+    r.v:SetJustifyH("RIGHT")
+    r:SetScript("OnEnter", function(self)
+      if not self.tip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(self.tip, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return r
+  end)
   local secLoot = UI.Section(gContent, "Loot the gang got")
 
   -- boss rows
@@ -371,7 +390,7 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
   end)
 
   -- run rows (a header row and the runs)
-  local RUN_COLS = { { "WHEN", 92 }, { "WHO", 0 }, { "TIME", 62 }, { "BOSSES", 74 }, { "DEATHS", 50 } }
+  local RUN_COLS = { { "WHEN", 88 }, { "WHO", 0 }, { "TIME", 62 }, { "BOSSES", 70 }, { "DEATHS", 60 }, { "LOOT", 62 } }
   local function runRow(parent)
     local r = CreateFrame("Frame", nil, parent)
     r:SetHeight(24)
@@ -631,6 +650,7 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
       else
         r.cells[5]:SetText(ns.Colorize(tostring(run.deaths or 0), (run.deaths or 0) > 0 and C.red or C.muted))
       end
+      r.cells[6]:SetText(run.value and run.value > 0 and ns.Colorize(math.floor(run.value / 10000 + 0.5) .. "g", GOLD) or ns.Colorize("–", C.dim))
       y = y + 24
     end
     runsFoot:ClearAllPoints()
@@ -645,9 +665,37 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
     secRuns:FitBody(y)
 
     -- leaderboard
+    statRows:Reset()
+    secStats:ClearAllPoints()
+    secStats:SetPoint("TOPLEFT", secBoss, "TOPRIGHT", 14, 0)
+    secStats:SetWidth(rightW)
+    local st = DJ:Stats(d.key)
+    local function hm(sec)
+      sec = math.floor(sec or 0)
+      if sec >= 3600 then return math.floor(sec / 3600) .. "h " .. math.floor((sec % 3600) / 60) .. "m" end
+      return math.floor(sec / 60) .. " min"
+    end
+    local srows = {
+      { "Average loot a run", st.loot and ns.Colorize(ns.Money(st.loot), GOLD) or ns.Colorize("–", C.dim),
+        "What one of the gang makes from a run here on average (vendor value, money looted included). From " .. st.lootN .. " runs; runs from 1.4.90 on count." },
+      { "Average clear", st.clear and mmss(st.clear) or ns.Colorize("–", C.dim), "The average of " .. st.clearN .. " whole runs." },
+      { "Time spent here", st.time > 0 and hm(st.time) or ns.Colorize("–", C.dim), "All the gang's runs here added up." },
+      { "Gang deaths here", tostring(st.deaths), "Deaths of gang members in this dungeon (pugs not counted)." },
+    }
+    if st.wipes > 0 then srows[#srows + 1] = { "Wipes", ns.Colorize(tostring(st.wipes), C.amber), "Group wipes in your own runs here." } end
+    y = 0
+    for _, row in ipairs(srows) do
+      local r = statRows:Get()
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", 0, -y) r:SetPoint("RIGHT", secStats.body, "RIGHT", 0, 0)
+      r.k:SetText(row[1]) r.v:SetText(row[2]) r.tip = row[3]
+      y = y + 21
+    end
+    secStats:FitBody(y)
+
     boardLabels:Reset() boardRows:Reset() boardLines:Reset()
     secBoard:ClearAllPoints()
-    secBoard:SetPoint("TOPLEFT", secBoss, "TOPRIGHT", 14, 0)
+    secBoard:SetPoint("TOPLEFT", secStats, "BOTTOMLEFT", 0, -14)
     secBoard:SetWidth(rightW)
     local most, fastL, safe = DJ:Board(d.key)
     y = 0
@@ -687,6 +735,10 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
     block("MOST RUNS", most, function(x) return tostring(x.runs) end)
     block("FASTEST CLEAR", fastL, function(x) return mmss(x.fast) end, function(x) return x.with and x.with > 1 and ("with " .. (x.with - 1)) or "solo" end)
     block("FEWEST DEATHS A RUN", safe, function(x) return string.format("%.1f", x.avg) end, function(x) return x.counted .. " runs" end)
+    local dh = {}
+    for pid, x in pairs(DJ.DeathsHere(d.key)) do if x.deaths > 0 and ns.db.people[pid] then dh[#dh + 1] = { pid = pid, n = x.deaths } end end
+    table.sort(dh, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.pid < b.pid end)
+    block("MOST DEATHS", dh, function(x) return ns.Colorize(tostring(x.n), C.red) end)
     secBoard:FitBody(y)
 
     -- loot
@@ -720,7 +772,7 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
     secLoot:FitBody(y)
 
     local leftH = secBoss:GetHeight() + 14 + secRuns:GetHeight()
-    local rightH = secBoard:GetHeight() + 14 + secLoot:GetHeight()
+    local rightH = secStats:GetHeight() + 14 + secBoard:GetHeight() + 14 + secLoot:GetHeight()
     gContent:SetHeight(math.max(leftH, rightH) + 4)
   end
 

@@ -81,6 +81,19 @@ check("a kept BRS run with Omokk lands in LBRS (" + str(lb) + ")", lb == 1)
 bar = LA.eval('(function() for _, b in ipairs(ADDON_NS.DJ:Bosses("Stratholme")) do if b.name == "Baron Rivendare" then return b.n .. "/" .. tostring(b.mine) end end end)()')
 check("Baron from your own run: 1 kill, your 90 s (" + str(bar) + ")", bar == "1/90")
 
+# (dev3) the loot value in the run's post ("~silver" after the members), and deaths by name in your runs
+LA.execute('''
+local D, me, now = ADDON_NS.Data, ADDON_NS.pid, ADDON_NS.Now()
+D:ApplyEvent("djv1", %r, "Olav-X", "DUNGEON", now - 40000, "Scholomance", 3000, 2, "8|" .. %r .. ",~1250")
+local myChar = ADDON_NS.ShortName(ADDON_NS.db.people[me].main or "Me")
+table.insert(ADDON_NS.db.runs, { start = now - 60000, dur = 2800, endAt = now - 57200, name = "Scholomance", members = { me }, deaths = 3, value = 87500,
+  deathsBy = { [myChar] = 2, Pugguy = 1 }, killed = { ["Ras Frostwhisper"] = 50 } })
+''' % (other, other))
+st = LA.eval('(function() local s = ADDON_NS.DJ:Stats("Scholomance") return tostring(s.loot) .. "/" .. s.lootN .. "/" .. s.deaths end)()')
+check("Scholo: average loot of 12g50 and 8g75 = 10g62, your 2 deaths (pug not counted) (" + st + ")", st == "106250/2/2")
+mc = LA.eval('(function() local m = ADDON_NS.Extras and ADDON_NS.Extras.RunMembers and ADDON_NS.Extras:RunMembers({ d = "3|" .. ADDON_NS.pid .. ",~500" }) return #m end)()')
+check("the value token is no member (" + str(mc) + ")", mc == 1)
+
 # the tab: the picker, then a page
 LA.execute('ADDON_NS.Window:Create() ADDON_NS.Window.frame:Show() ADDON_NS.Window:Select("dungeons")'); run(1)
 t = 'ADDON_NS.Window.tabs.dungeons'
