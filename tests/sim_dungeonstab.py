@@ -28,7 +28,7 @@ check("level 50: Coming up group too (" + g50 + ")", "Coming up" in g50)
 for name, boss, want in [("Blackrock Spire · Upper", None, "UpperBlackrockSpire"), ("Blackrock Spire", "Gyth", "UpperBlackrockSpire"),
                          ("Blackrock Spire", "Highlord Omokk", "LowerBlackrockSpire"), ("Dire Maul · North", None, "DireMaulNorth"),
                          ("Stratholme · Main Gate", None, "Stratholme"), ("Blackrock Depths · Arena", None, "BlackrockDepths"),
-                         ("Wailing Caverns", None, None)]:
+                         ("Wailing Caverns", None, "WailingCaverns"), ("Scarlet Monastery", "Arcanist Doan", "SMLibrary"), ("Hellfire Ramparts", None, None)]:
     got = LA.eval('ADDON_NS.DJ.KeyFor(%r, %s)' % (name, ('%r' % boss) if boss else 'nil'))
     check("KeyFor %s/%s = %s" % (name, boss, got), got == want)
 
@@ -63,6 +63,23 @@ most = LA.eval('(function() local m = ADDON_NS.DJ:Board("UpperBlackrockSpire") r
 check("most runs: you with 3 (" + str(most) + ")", most == me + ":3")
 lbrs = LA.eval('#ADDON_NS.DJ:Runs("LowerBlackrockSpire")')
 check("nothing landed in LBRS", lbrs == 0)
+
+# (dev2) what was kept before the tab: your own runs (with every boss) and everyone's run counts
+LA.execute('''
+local N, now = ADDON_NS, ADDON_NS.Now()
+N.db.runs = N.db.runs or {}
+table.insert(N.db.runs, { start = now - 7200, dur = 2100, endAt = now - 5100, name = "Stratholme", members = { N.pid }, deaths = 1,
+  killed = { ["Nerub'enkan"] = 40, ["Baroness Anastari"] = 60, ["Maleki the Pallid"] = 50, ["Magistrate Barthilas"] = 35, ["Ramstein the Gorger"] = 70, ["Baron Rivendare"] = 90 } })
+table.insert(N.db.runs, { start = now - 20000, dur = 2600, endAt = now - 17400, name = "Blackrock Spire", members = { N.pid }, deaths = 0,
+  killed = { ["Highlord Omokk"] = 40, ["Overlord Wyrmthalak"] = 55 } })
+N.db.pveTally = { v = 2, seen = {}, p = { [%r] = { runs = 9, raids = 0, bosses = 0, where = { ["Stratholme · Service Entrance"] = 9 } } } }
+''' % other)
+st = LA.eval('(function() local n, f = ADDON_NS.DJ:Summary("Stratholme") local m, b = ADDON_NS.DJ:Mine("Stratholme") return n .. "/" .. tostring(f) .. "/" .. m .. "/" .. tostring(b) end)()')
+check("Strat: 9 runs (a friend's count), your whole run 35:00 is the best (" + st + ")", st == "9/2100/1/2100")
+lb = LA.eval('#ADDON_NS.DJ:Runs("LowerBlackrockSpire")')
+check("a kept BRS run with Omokk lands in LBRS (" + str(lb) + ")", lb == 1)
+bar = LA.eval('(function() for _, b in ipairs(ADDON_NS.DJ:Bosses("Stratholme")) do if b.name == "Baron Rivendare" then return b.n .. "/" .. tostring(b.mine) end end end)()')
+check("Baron from your own run: 1 kill, your 90 s (" + str(bar) + ")", bar == "1/90")
 
 # the tab: the picker, then a page
 LA.execute('ADDON_NS.Window:Create() ADDON_NS.Window.frame:Show() ADDON_NS.Window:Select("dungeons")'); run(1)

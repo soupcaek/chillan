@@ -192,12 +192,19 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
     t.name:SetWordWrap(false)
     t.sub = UI.Text(t, 11, nil, C.muted)
     t.sub:SetPoint("BOTTOMLEFT", 10, 8)
-    t.stats = UI.Text(t, 11, nil, C.muted)
-    t.stats:SetPoint("BOTTOMRIGHT", -10, 8)
+    -- (dev2) the gang's numbers in a dark chip top right, the tags top left: nothing shares a line
+    t.chip = CreateFrame("Frame", nil, t)
+    t.chip:SetPoint("TOPRIGHT", -8, -8)
+    t.chip:SetHeight(18)
+    t.chip.bg = t.chip:CreateTexture(nil, "ARTWORK")
+    t.chip.bg:SetAllPoints()
+    t.chip.bg:SetColorTexture(0.05, 0.045, 0.07, 0.82)
+    t.stats = UI.Text(t.chip, 11, nil, C.muted)
+    t.stats:SetPoint("CENTER", 0, 0)
+    t.stats:SetWordWrap(false)
     t.here = pill(t, "You are here", C.accent, "141319")
     t.here:SetPoint("TOPLEFT", 8, -8)
     t.new = pill(t, "Forever", "1E4F6E", "BDEBFF")
-    t.new:SetPoint("TOPRIGHT", -8, -8)
     frameLines(t, "3A3850")
     t:SetScript("OnEnter", function(self) setLines(self, C.accent) end)
     t:SetScript("OnLeave", function(self) setLines(self, self.isHere and C.accent or "3A3850") end)
@@ -251,9 +258,12 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
         else
           t.stats:SetText(ns.Colorize("Nobody yet", C.dim))
         end
+        t.chip:SetWidth(math.ceil(t.stats:GetStringWidth()) + 14)
         t.isHere = here == d.key
         t.here:SetShown(t.isHere)
         t.new:SetShown(d.new and true or false)
+        t.new:ClearAllPoints()
+        if t.isHere then t.new:SetPoint("TOPLEFT", t.here, "BOTTOMLEFT", 0, -4) else t.new:SetPoint("TOPLEFT", 8, -8) end
         setLines(t, t.isHere and C.accent or "3A3850")
       end
       y = y + math.ceil(#g.list / cols) * (th + GAP) + 10
@@ -595,7 +605,7 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
     runHead:SetHeight(18)
     y = 18
     local runs = DJ:Runs(d.key)
-    local fastest = fastRun
+    local fastest = fastRun and fastRun.run
     for i, run in ipairs(runs) do
       if i > 15 then break end
       local r = runRows:Get()

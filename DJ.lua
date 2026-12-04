@@ -10,7 +10,29 @@ ns.DJ = DJ
 --  art: a number = the game's Encounter Journal painting (classic); screen = a Forever loading screen
 --  faction: listed only for that side (dungeons inside a capital city)
 DJ.LIST = {
-  -- in the game's journal order (Naowh's list): by level, Forever's own after the classic ones
+  -- in the game's journal order (Naowh's list): by level, Forever's own among the classic ones
+  { key = "RagefireChasm", name = "Ragefire Chasm", boss = "Ragefire Chasm", lo = 13, hi = 18, art = 608211, zone = "Orgrimmar", faction = "Horde" },
+  { key = "HallOfThanes", name = "The Hall of Thanes", boss = "The Hall of Thanes", lo = 13, hi = 20, screen = 7963781, new = true, zone = "Ironforge", faction = "Alliance" },
+  { key = "WailingCaverns", name = "Wailing Caverns", boss = "Wailing Caverns", lo = 15, hi = 24, art = 608229, zone = "The Barrens" },
+  { key = "Deadmines", name = "The Deadmines", boss = "The Deadmines", lo = 17, hi = 26, art = 522352, zone = "Westfall" },
+  { key = "RuinsOfLordaeron", name = "Ruins of Lordaeron", boss = "Ruins of Lordaeron", lo = 15, hi = 22, screen = 7963782, new = true, zone = "Tirisfal Glades", faction = "Horde" },
+  { key = "ShadowfangKeep", name = "Shadowfang Keep", boss = "Shadowfang Keep", lo = 20, hi = 30, art = 522358, zone = "Silverpine Forest" },
+  { key = "BlackfathomDeeps", name = "Blackfathom Deeps", boss = "Blackfathom Deeps", lo = 24, hi = 32, art = 608195, zone = "Ashenvale" },
+  { key = "Stockade", name = "The Stockade", boss = "The Stockade", lo = 24, hi = 32, art = 608223, zone = "Stormwind City", faction = "Alliance" },
+  { key = "ExcavationSite", name = "Excavation Site", boss = "Excavation Site: Wetlands", lo = 26, hi = 33, screen = 7963777, new = true, zone = "Wetlands" },
+  { key = "Gnomeregan", name = "Gnomeregan", boss = "Gnomeregan", lo = 29, hi = 38, art = 608202, zone = "Dun Morogh" },
+  { key = "RazorfenKraul", name = "Razorfen Kraul", boss = "Razorfen Kraul", lo = 29, hi = 38, art = 608213, zone = "The Barrens" },
+  { key = "Dalaran", name = "City of Dalaran", boss = "City of Dalaran", lo = 28, hi = 35, screen = 7963775, new = true, zone = "Alterac Mountains" },
+  { key = "SMGraveyard", name = "SM Graveyard", boss = "Scarlet Monastery", side = "Graveyard", lo = 30, hi = 38, art = 643262, zone = "Tirisfal Glades" },
+  { key = "SMLibrary", name = "SM Library", boss = "Scarlet Monastery", side = "Library", lo = 33, hi = 41, art = 643262, zone = "Tirisfal Glades" },
+  { key = "SMArmory", name = "SM Armory", boss = "Scarlet Monastery", side = "Armory", lo = 36, hi = 44, art = 608214, zone = "Tirisfal Glades" },
+  { key = "SMCathedral", name = "SM Cathedral", boss = "Scarlet Monastery", side = "Cathedral", lo = 38, hi = 46, art = 608214, zone = "Tirisfal Glades" },
+  { key = "RazorfenDowns", name = "Razorfen Downs", boss = "Razorfen Downs", lo = 37, hi = 46, art = 608212, zone = "The Barrens" },
+  { key = "DrownedCity", name = "The Drowned City", boss = "The Drowned City", lo = 35, hi = 42, screen = 7963741, new = true, zone = "Stranglethorn Vale" },
+  { key = "Uldaman", name = "Uldaman", boss = "Uldaman", lo = 41, hi = 51, art = 608225, zone = "Badlands" },
+  { key = "Kroldok", name = "Krol'dok Stronghold", boss = "Krol'dok Stronghold", lo = 40, hi = 47, screen = 7963780, new = true, zone = "Riverglades" },
+  { key = "ZulFarrak", name = "Zul'Farrak", boss = "Zul'Farrak", lo = 44, hi = 54, art = 608230, zone = "Tanaris" },
+  { key = "Maraudon", name = "Maraudon", boss = "Maraudon", lo = 46, hi = 55, art = 608209, zone = "Desolace" },
   { key = "SunkenTemple", name = "Sunken Temple", boss = "Sunken Temple", lo = 50, hi = 60, art = 608217, zone = "Swamp of Sorrows" },
   { key = "AlcazPrison", name = "Alcaz Prison", boss = "Alcaz Prison", lo = 48, hi = 55, screen = 7963734, new = true, zone = "Dustwallow Marsh" },
   { key = "BlackrockDepths", name = "Blackrock Depths", boss = "Blackrock Depths", lo = 52, hi = 60, art = 608196, zone = "Blackrock Mountain", keyItem = "Shadowforge Key" },
@@ -26,12 +48,6 @@ DJ.LIST = {
   { key = "OnyxiasLair", name = "Onyxia's Lair", boss = "Onyxia's Lair", lo = 60, hi = 60, raid = 40, art = 1396589, zone = "Dustwallow Marsh", keyItem = "Drakefire Amulet" },
   { key = "BarrowDeeps", name = "The Barrow Deeps", boss = "The Barrow Deeps", lo = 60, hi = 60, raid = 10, new = true, zone = "Mount Hyjal" },
   { key = "HyjalSummit", name = "Hyjal Summit", boss = "Hyjal Summit", lo = 60, hi = 60, raid = 20, new = true, zone = "Mount Hyjal" },
-  { key = "HallOfThanes", name = "The Hall of Thanes", boss = "The Hall of Thanes", lo = 13, hi = 20, screen = 7963781, new = true, zone = "Ironforge", faction = "Alliance" },
-  { key = "RuinsOfLordaeron", name = "Ruins of Lordaeron", boss = "Ruins of Lordaeron", lo = 15, hi = 22, screen = 7963782, new = true, zone = "Tirisfal Glades", faction = "Horde" },
-  { key = "ExcavationSite", name = "Excavation Site", boss = "Excavation Site: Wetlands", lo = 26, hi = 33, screen = 7963777, new = true, zone = "Wetlands" },
-  { key = "Dalaran", name = "City of Dalaran", boss = "City of Dalaran", lo = 28, hi = 35, screen = 7963775, new = true, zone = "Alterac Mountains" },
-  { key = "DrownedCity", name = "The Drowned City", boss = "The Drowned City", lo = 35, hi = 42, screen = 7963741, new = true, zone = "Stranglethorn Vale" },
-  { key = "Kroldok", name = "Krol'dok Stronghold", boss = "Krol'dok Stronghold", lo = 40, hi = 47, screen = 7963780, new = true, zone = "Riverglades" },
 }
 DJ.byKey = {}
 for i, d in ipairs(DJ.LIST) do d.order = i DJ.byKey[d.key] = d end
@@ -61,8 +77,6 @@ function DJ.Grouped(level, side, filter)
     for _, d in ipairs(DJ.LIST) do
       if DJ.GroupOf(d, level) == g and DJ.Shown(d, side) and (not filter or filter(d)) then list[#list + 1] = d end
     end
-    -- the low ones by level (Alcaz Prison, the newest of them, sits in the list among the 50+ ones)
-    if g == DJ.LOW then table.sort(list, function(a, b) if a.lo ~= b.lo then return a.lo < b.lo end return a.order < b.order end) end
     if #list > 0 then out[#out + 1] = { title = title, group = g, list = list } end
   end
   return out
@@ -136,12 +150,14 @@ function DJ.Here()
 end
 
 ---------------------------------------------------------------------------
--- the store: runs, boss kills and loot per dungeon
+-- the store: runs, boss kills and loot per dungeon, from the gang's posts
+-- (1.4.90-dev2) plus what was already kept before the tab existed: your own runs (every boss and time),
+-- everyone's run counts per dungeon (kept since 1.4.72) and the gang's records
 ---------------------------------------------------------------------------
-local RUNS_KEPT, LOOT_KEPT = 40, 400
+local RUNS_KEPT, LOOT_KEPT = 60, 400
 local function db()
-  if not ns.db.dj or ns.db.dj.v ~= 1 then
-    ns.db.dj = { v = 1, seen = {}, runs = {}, kills = {}, loot = {}, since = ns.Now() }
+  if not ns.db.dj or ns.db.dj.v ~= 2 then
+    ns.db.dj = { v = 2, seen = {}, runs = {}, kills = {}, loot = {}, since = ns.Now() }
   end
   return ns.db.dj
 end
@@ -157,6 +173,7 @@ local function members(item)
   return out
 end
 DJ.Members = members
+local function has(list, v) for _, x in ipairs(list or {}) do if x == v then return true end end return false end
 
 -- the boss's name as the dungeon's list writes it ("Ring of Law" for any arena boss)
 local function listName(d, boss)
@@ -195,19 +212,10 @@ function DJ:Add(item)
     local d = key and DJ.byKey[key]
     if not d then return end
     s.kills[key] = s.kills[key] or {}
-    local name = listName(d, tostring(item.b or "?"))
-    local x = s.kills[key][name]
-    if not x then x = { n = 0, best = {} } s.kills[key][name] = x end
-    x.n = x.n + 1
-    local secs = tonumber(item.c)
-    if secs and secs >= (ns.PvETally and ns.PvETally.MIN_BOSS or 30) then
-      for _, pid in ipairs(members(item)) do
-        if not x.best[pid] or secs < x.best[pid] then x.best[pid] = math.floor(secs) end
-      end
-    end
+    table.insert(s.kills[key], { t = item.t or ns.Now(), boss = listName(d, tostring(item.b or "?")), s = tonumber(item.c), who = members(item) })
+    while #s.kills[key] > 300 do table.remove(s.kills[key], 1) end
     return
   end
-  -- a run (or a raid): "bosses|pid,pid" in d for runs; raids post "n/total|count"
   local key = DJ.KeyFor(item.a)
   if not key then return end
   local bosses = tonumber(tostring(item.d or ""):match("^(%d+)"))
@@ -229,36 +237,159 @@ function DJ:Backfill()
   for _, it in ipairs(ns.db.feed or {}) do items[#items + 1] = it end
   table.sort(items, function(a, b) return (a.t or 0) < (b.t or 0) end)
   for _, it in ipairs(items) do pcall(self.Add, self, it) end
-  local first = items[1] and items[1].t
-  if first and first < s.since then s.since = first end
 end
+
+---------------------------------------------------------------------------
+-- your own runs (kept by the run tracker with every boss and its time): which dungeon each was
+---------------------------------------------------------------------------
+local ownCache, ownStamp = nil, nil
+local function ownKey(r)
+  local key = DJ.KeyFor(r.name)
+  if key then return key end
+  for boss in pairs(type(r.killed) == "table" and r.killed or {}) do
+    key = DJ.KeyFor(r.name, boss)
+    if key then return key end
+  end
+  return r.lastBoss and DJ.KeyFor(r.name, r.lastBoss) or nil
+end
+-- { [key] = { run, … } } from ns.db.runs (and the run just ended); cached until they change
+local function own()
+  local list = ns.db.runs or {}
+  local cur = ns.db.curRun
+  local curDone = type(cur) == "table" and (cur.endAt or cur.leftAt) and cur or nil
+  local stamp = #list .. ":" .. tostring(list[#list] and list[#list].start) .. ":" .. tostring(curDone and curDone.start)
+  if ownCache and ownStamp == stamp then return ownCache end
+  local out = {}
+  local function add(r)
+    if type(r) ~= "table" or not r.start or (tonumber(r.dur) or 0) <= 0 then return end
+    local key = ownKey(r)
+    local d = key and DJ.byKey[key]
+    if not d then return end
+    local killed = type(r.killed) == "table" and r.killed or {}
+    local name = d.side and (d.boss .. " · " .. d.side) or r.name
+    -- Stratholme's sides, BRD's routes: the side (or the smallest route) all its kills fit in, so a
+    -- whole run counts as one
+    local entry = not d.side and ns.Bosses.Entry(d.boss)
+    if entry and entry.wings then
+      local nk = 0
+      for _ in pairs(killed) do nk = nk + 1 end
+      local best, bestN, bestSize
+      for _, w in ipairs(entry.wings) do
+        local c = 0
+        for boss in pairs(killed) do
+          for _, b in ipairs(w.list) do if ns.Bosses.Same(b, boss) then c = c + 1 break end end
+        end
+        local fits = c == nk
+        if c > 0 and (not best or (fits and not best.fits) or (fits == best.fits and (c > bestN or (c == bestN and #w.list < bestSize)))) then
+          best, bestN, bestSize = { w = w, fits = fits }, c, #w.list
+        end
+      end
+      if best then name = d.boss .. " · " .. best.w.name end
+    end
+    local n = 0
+    for b in pairs(killed) do if not ns.Bosses.IsRare or not ns.Bosses.IsRare(d.boss, b) then n = n + 1 end end
+    if n == 0 then n = tonumber(r.bosses) or 0 end
+    local who = {}
+    if type(r.members) == "table" then for _, pid in ipairs(r.members) do who[#who + 1] = pid end end
+    if not has(who, ns.pid) then table.insert(who, 1, ns.pid) end
+    out[key] = out[key] or {}
+    table.insert(out[key], { t = r.endAt or r.leftAt or (r.start + r.dur), dur = r.dur, deaths = tonumber(r.deaths) or 0,
+      wipes = tonumber(r.wipes), bosses = n, name = name, by = ns.pid, who = who, killed = killed, own = true, raid = r.raid or nil })
+  end
+  for _, r in ipairs(list) do add(r) end
+  if curDone and not (list[#list] and list[#list].start == curDone.start) then add(curDone) end
+  ownCache, ownStamp = out, stamp
+  return out
+end
+DJ.Own = own
 
 ---------------------------------------------------------------------------
 -- what the pages show
 ---------------------------------------------------------------------------
 -- a whole run of the dungeon (only those are a "fastest clear")
 function DJ.Whole(run)
-  if not run or run.raid then return run and run.dur and run.dur > 0 end
+  if not run then return false end
+  if run.raid then return run.dur and run.dur > 0 end
   return ns.Bosses:IsComplete(run.name, run.bosses)
 end
 
--- the tile's numbers: runs, the fastest whole run (secs, run)
-function DJ:Summary(key)
-  self:Backfill()
-  local runs = db().runs[key] or {}
-  local fast
-  for _, r in ipairs(runs) do
-    if DJ.Whole(r) and r.dur > 0 and (not fast or r.dur < fast.dur) then fast = r end
-  end
-  return #runs, fast and fast.dur, fast
-end
-
+-- every run here: the gang's posts and your own (one run once: your post and your own copy are the same)
 function DJ:Runs(key)
   self:Backfill()
-  return db().runs[key] or {}
+  local posted = db().runs[key] or {}
+  local mine = own()[key] or {}
+  local out = {}
+  for _, r in ipairs(mine) do out[#out + 1] = r end
+  for _, p in ipairs(posted) do
+    local dup
+    if has(p.who, ns.pid) then
+      for _, r in ipairs(mine) do if math.abs((r.t or 0) - (p.t or 0)) < 900 then dup = r break end end
+    end
+    if dup then
+      for _, pid in ipairs(p.who or {}) do if not has(dup.who, pid) then dup.who[#dup.who + 1] = pid end end
+    else
+      out[#out + 1] = p
+    end
+  end
+  table.sort(out, function(a, b) return (a.t or 0) > (b.t or 0) end)
+  return out
 end
 
-local function has(list, v) for _, x in ipairs(list or {}) do if x == v then return true end end return false end
+-- everyone's run count here, kept since 1.4.72 for the Player page (counts runs the details are gone of)
+local function tallies(key)
+  local out = {}
+  local T = ns.db.pveTally
+  for pid, x in pairs(T and T.p or {}) do
+    local n = 0
+    for name, c in pairs(type(x.where) == "table" and x.where or {}) do
+      if DJ.KeyFor(name) == key then n = n + (tonumber(c) or 0) end
+    end
+    if n > 0 then out[pid] = n end
+  end
+  return out
+end
+DJ.Tallies = tallies
+
+-- the gang's record run here (kept for good): { s, pid } — the fastest of its sides or routes
+local function record(key)
+  local d = DJ.byKey[key]
+  if not d then return nil end
+  local b, side = bare(d.boss), d.side and bare(d.side)
+  local best
+  for k, r in pairs(ns.db.runRec or {}) do
+    k = tostring(k):gsub("^the", "")
+    if type(r) == "table" and r.s and k:sub(1, #b) == b then
+      local rest = k:sub(#b + 1)
+      local ok
+      if side then ok = rest:sub(1, #side) == side
+      else
+        -- a dungeon of its own (BRD routes, Strat's sides) but not another dungeon in the same instance
+        ok = true
+        for _, o in ipairs(byBoss[b] or {}) do if o ~= d and o.side and rest:sub(1, #bare(o.side)) == bare(o.side) then ok = false end end
+        if rest == "" and byBoss[b] and #byBoss[b] > 1 then ok = false end
+      end
+      if ok and (not best or r.s < best.s) then best = { s = r.s, pid = r.pid } end
+    end
+  end
+  return best
+end
+DJ.Record = record
+
+-- the tile's numbers: runs (the most anyone has, or the runs known, whichever is more), the fastest
+-- whole run (secs, run or record)
+function DJ:Summary(key)
+  local runs = self:Runs(key)
+  local n = #runs
+  for _, c in pairs(tallies(key)) do if c > n then n = c end end
+  local fast
+  for _, r in ipairs(runs) do
+    if DJ.Whole(r) and r.dur > 0 and (not fast or r.dur < fast.dur) then fast = { dur = r.dur, by = r.by, run = r } end
+  end
+  local rec = record(key)
+  if rec and (not fast or rec.s < fast.dur) then fast = { dur = rec.s, by = rec.pid } end
+  return n, fast and fast.dur, fast
+end
+
 -- a person's runs here and their fastest whole one
 function DJ:Mine(key, pid)
   pid = pid or ns.pid
@@ -269,26 +400,43 @@ function DJ:Mine(key, pid)
       if DJ.Whole(r) and r.dur > 0 and (not best or r.dur < best) then best = r.dur end
     end
   end
+  local t = tallies(key)[pid]
+  if t and t > n then n = t end
   return n, best
 end
 
 -- the leaderboard: most runs, fastest whole run, fewest deaths a run (3 runs or more)
 function DJ:Board(key)
   local per = {}
+  local function get(pid)
+    local x = per[pid]
+    if not x then x = { pid = pid, runs = 0, deaths = 0, counted = 0 } per[pid] = x end
+    return x
+  end
   for _, r in ipairs(self:Runs(key)) do
     for _, pid in ipairs(r.who or {}) do
-      local x = per[pid]
-      if not x then x = { pid = pid, runs = 0, deaths = 0, counted = 0 } per[pid] = x end
+      local x = get(pid)
       x.runs = x.runs + 1
       if r.deaths then x.deaths = x.deaths + r.deaths x.counted = x.counted + 1 end
       if DJ.Whole(r) and r.dur > 0 and (not x.fast or r.dur < x.fast) then x.fast, x.with = r.dur, #(r.who or {}) end
     end
   end
+  for pid, c in pairs(tallies(key)) do
+    local x = get(pid)
+    if c > x.runs then x.runs = c end
+  end
+  local rec = record(key)
+  if rec and rec.pid then
+    local x = get(rec.pid)
+    if not x.fast or rec.s < x.fast then x.fast, x.with = rec.s, nil end
+  end
   local most, fast, safe = {}, {}, {}
   for _, x in pairs(per) do
-    most[#most + 1] = x
-    if x.fast then fast[#fast + 1] = x end
-    if x.counted >= 3 then x.avg = x.deaths / x.counted safe[#safe + 1] = x end
+    if ns.db.people and ns.db.people[x.pid] then
+      most[#most + 1] = x
+      if x.fast then fast[#fast + 1] = x end
+      if x.counted >= 3 then x.avg = x.deaths / x.counted safe[#safe + 1] = x end
+    end
   end
   table.sort(most, function(a, b) if a.runs ~= b.runs then return a.runs > b.runs end return a.pid < b.pid end)
   table.sort(fast, function(a, b) if a.fast ~= b.fast then return a.fast < b.fast end return a.pid < b.pid end)
@@ -309,20 +457,39 @@ function DJ:Bosses(key)
   elseif entry then
     lists[1] = { list = entry }
   end
-  local kills = db().kills[key] or {}
+  -- kills: your own runs (each boss with its time) and the gang's boss posts you weren't in
+  local count, mineBest, gangBest = {}, {}, {}
+  local function kill(name, secs, who)
+    count[name] = (count[name] or 0) + 1
+    secs = tonumber(secs)
+    if secs and secs >= (ns.PvETally and ns.PvETally.MIN_BOSS or 30) then
+      for _, pid in ipairs(who or {}) do
+        if pid == ns.pid and (not mineBest[name] or secs < mineBest[name]) then mineBest[name] = secs end
+        if not gangBest[name] or secs < gangBest[name].s then gangBest[name] = { s = secs, pid = pid } end
+      end
+    end
+  end
+  for _, r in ipairs(own()[key] or {}) do
+    for boss, secs in pairs(r.killed or {}) do kill(listName(d, boss), secs, r.who) end
+  end
+  local mine = own()[key] or {}
+  for _, k in ipairs(db().kills[key] or {}) do
+    -- a kill you were in is already in your own run (when that run is still kept)
+    local dup = false
+    if has(k.who, ns.pid) then
+      for _, r in ipairs(mine) do if k.t >= r.t - r.dur - 60 and k.t <= r.t + 300 then dup = true break end end
+    end
+    if not dup then kill(k.boss, k.s, k.who) end
+  end
   local out = {}
   for _, l in ipairs(lists) do
     for _, b in ipairs(l.list) do
       local name = (tostring(b):gsub("^%?", ""):match("^[^|]+"))
-      local x = kills[name]
       local rec = ns.Bosses:BossRecord(d.boss, name)
-      local mine = x and x.best[ns.pid]
-      -- the gang's record (kept for good) or the best of what's here
-      local best = rec and { s = rec.s, pid = rec.pid } or nil
-      if not best and x then
-        for pid, s in pairs(x.best) do if not best or s < best.s then best = { s = s, pid = pid } end end
-      end
-      out[#out + 1] = { name = name, rare = tostring(b):sub(1, 1) == "?", side = l.name, n = x and x.n or 0, best = best, mine = mine }
+      local best = rec and { s = rec.s, pid = rec.pid } or gangBest[name]
+      if best and gangBest[name] and gangBest[name].s < best.s then best = gangBest[name] end
+      local isRare = tostring(b):sub(1, 1) == "?" or (ns.Bosses.IsRare and ns.Bosses.IsRare(d.boss, name)) or false
+      out[#out + 1] = { name = name, rare = isRare, side = l.name, n = count[name] or 0, best = best, mine = mineBest[name] }
     end
   end
   return out
@@ -348,7 +515,12 @@ function DJ:Loot(key, max)
   return out
 end
 
-function DJ.Since() return db().since end
+-- the oldest thing counted: your first kept run, or the tally's start
+function DJ.Since()
+  local t = db().since
+  for _, r in ipairs(ns.db.runs or {}) do if r.start and r.start < t then t = r.start end end
+  return t
+end
 
 ns:On("PLAYER_LOGIN", function()
   if not ns.db then return end
