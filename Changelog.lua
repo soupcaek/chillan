@@ -2,6 +2,13 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.4.90", date = "04.12", items = {
+    "New Dungeons tab: every dungeon as a picture tile, sorted like the game's journal (what fits your level on top, then raids, low level at the bottom); search by dungeon, zone or boss",
+    "Click a dungeon for its page: the gang's runs, fastest clear and your best, every boss with the gang's fastest kill, the leaderboard (most runs, fastest clear, fewest and most deaths), run history, dungeon stats and the loot the gang got",
+    "Inside a dungeon the tab opens on its page",
+    "Runs now keep their loot value, and the run line shares it with the gang (older versions just skip it)",
+    "Your PC keeps your last 500 runs instead of 60",
+    "The Hall of Thanes and the Stockade only show for Alliance, Ragefire Chasm and Ruins of Lordaeron only for Horde" } },
   { v = "1.4.89", date = "03.12", items = {
     "The boss card after a kill shows higher up, has an × to close it, and can be dragged where you want it (remembered); it stays while the mouse is on it" } },
   { v = "1.4.88", date = "03.12", items = {

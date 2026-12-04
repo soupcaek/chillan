@@ -207,7 +207,11 @@ local function finishRun()
   r.members = gangInGroup()
   r.value = runValue(r)
   ns.db.runs = ns.db.runs or {}
-  ns.PushCapped(ns.db.runs, r, 60)
+  -- (1.4.90) 500 runs (~630 bytes each, ~300 KB) for the Dungeons tab; past the latest 100 only what
+  -- the stats use is kept (the strangers in the group, how each kill was seen and tries go)
+  ns.PushCapped(ns.db.runs, r, 500)
+  local old = ns.db.runs[#ns.db.runs - 100]
+  if old then old.outGroup, old.outN, old.killHow, old.tries, old.seen, old.cardShown, old.pullName, old.baronEnds = nil, nil, nil, nil, nil, nil, nil, nil end
   table.sort(r.members)
   -- the card, if the last boss didn't already show it
   if not r.cardShown then
