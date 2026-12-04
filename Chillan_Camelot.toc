@@ -48,6 +48,7 @@ Changelog.lua
 Stats.lua
 Achievements.lua
 Relay.lua
+DJ.lua
 QoL.lua
 QuestCoin.lua
 UI\Widgets.lua
@@ -66,6 +67,7 @@ UI\TabStats.lua
 UI\TabAch.lua
 UI\TabIdeas.lua
 UI\TabNotes.lua
+UI\TabDungeons.lua
 UI\TabMap.lua
 UI\TabMore.lua
 UI\TabCunts.lua

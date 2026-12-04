@@ -1,0 +1,83 @@
+# 1.4.90: the Dungeons tab – sorted like the game's journal, the faction-only dungeons, the gang's runs,
+# boss kills and loot on a dungeon's page, and the page opening when you're inside
+exec(open("sim_v09.py").read().split("# reaksjon-linje")[0])
+LA, GA, nsA = A; LB, GB, nsB = B
+run(3)
+fails = []
+def check(label, ok):
+    print(("ok  " if ok else "FAIL") + " " + label)
+    if not ok: fails.append(label)
+
+# the groups at level 60 (Horde)
+LA.execute('UnitLevel = function() return 60 end UnitFactionGroup = function() return "Horde", "Horde" end')
+g = LA.eval('''(function() local o = {} for _, g in ipairs(ADDON_NS.DJ.Grouped(60, "Horde")) do
+  local n = {} for _, d in ipairs(g.list) do n[#n+1] = d.key end o[#o+1] = g.title .. ":" .. table.concat(n, ",") end
+  return table.concat(o, "|") end)()''')
+print(" ", g)
+groups = g.split("|")
+check("For your level first, then Raids, Low level last", groups[0].startswith("For your level:") and groups[1].startswith("Raids:") and groups[2].startswith("Low level:"))
+check("50-60 dungeons together at 60 (BRD, ST, UBRS, Shaper's)", all(k in groups[0] for k in ["SunkenTemple", "BlackrockDepths", "UpperBlackrockSpire", "ShapersTerrace", "DireMaulNorth"]))
+check("Alcaz in Low level", "AlcazPrison" in groups[2])
+check("Horde: no Hall of Thanes, Ruins shown", "HallOfThanes" not in g and "RuinsOfLordaeron" in g)
+ga = LA.eval('(function() local o = {} for _, g in ipairs(ADDON_NS.DJ.Grouped(60, "Alliance")) do for _, d in ipairs(g.list) do o[#o+1] = d.key end end return table.concat(o, ",") end)()')
+check("Alliance: Hall of Thanes, no Ruins", "HallOfThanes" in ga and "RuinsOfLordaeron" not in ga)
+g50 = LA.eval('(function() local o = {} for _, g in ipairs(ADDON_NS.DJ.Grouped(50, "Horde")) do o[#o+1] = g.title end return table.concat(o, ",") end)()')
+check("level 50: Coming up group too (" + g50 + ")", "Coming up" in g50)
+
+# names
+for name, boss, want in [("Blackrock Spire · Upper", None, "UpperBlackrockSpire"), ("Blackrock Spire", "Gyth", "UpperBlackrockSpire"),
+                         ("Blackrock Spire", "Highlord Omokk", "LowerBlackrockSpire"), ("Dire Maul · North", None, "DireMaulNorth"),
+                         ("Stratholme · Main Gate", None, "Stratholme"), ("Blackrock Depths · Arena", None, "BlackrockDepths"),
+                         ("Wailing Caverns", None, None)]:
+    got = LA.eval('ADDON_NS.DJ.KeyFor(%r, %s)' % (name, ('%r' % boss) if boss else 'nil'))
+    check("KeyFor %s/%s = %s" % (name, boss, got), got == want)
+
+# the gang's posts: two UBRS runs, boss kills, an epic
+other = LA.eval('(function() for pid in pairs(ADDON_NS.db.people) do if pid ~= ADDON_NS.pid then return pid end end end)()')
+me = LA.eval('ADDON_NS.pid')
+print("  me", me, "other", other)
+now = LA.eval('ADDON_NS.Now()')
+LA.execute('''
+local D, me, other, now = ADDON_NS.Data, ADDON_NS.pid, %r, %d
+D:ApplyEvent("djr1", other, "Olav-X", "DUNGEON", now - 86400, "Blackrock Spire · Upper", 2480, 1, "7|" .. me .. "," .. other)
+D:ApplyEvent("djr2", me, "Me-X", "DUNGEON", now - 600, "Blackrock Spire · Upper", 2900, 3, "7|" .. me)
+D:ApplyEvent("djr3", me, "Me-X", "DUNGEON", now - 300, "Blackrock Spire · Upper", 1500, 0, "3|" .. me)
+D:ApplyEvent("djb1", me, "Me-X", "BOSS", now - 900, "Blackrock Spire", "General Drakkisath", 160, "0:1:2:" .. other)
+D:ApplyEvent("djb2", other, "Olav-X", "BOSS", now - 88000, "Blackrock Spire", "General Drakkisath", 140, "0:1:2:" .. me)
+D:ApplyEvent("djb3", me, "Me-X", "BOSS", now - 800, "Blackrock Spire", "Jed Runewatcher", 40, "0:1:1:")
+D:ApplyEvent("djl1", me, "Me-X", "LOOT", now - 1000, "13098", "4")
+D:ApplyEvent("djl2", me, "Me-X", "LOOT", now - 5 * 86400, "12345", "4")
+''' % (other, now))
+n, fast = LA.eval('(function() local n, f = ADDON_NS.DJ:Summary("UpperBlackrockSpire") return n, f end)()')
+check("3 UBRS runs, fastest whole run 41:20 not the 3-boss part run (%s, %s)" % (n, fast), n == 3 and fast == 2480)
+mine = LA.eval('(function() local n, b = ADDON_NS.DJ:Mine("UpperBlackrockSpire") return n .. "/" .. tostring(b) end)()')
+check("your runs 3, your best 2480 (" + mine + ")", mine == "3/2480")
+bos = LA.eval('''(function() for _, b in ipairs(ADDON_NS.DJ:Bosses("UpperBlackrockSpire")) do
+  if b.name == "General Drakkisath" then return b.n .. "/" .. (b.best and b.best.s or "-") .. "/" .. tostring(b.mine) end end end)()''')
+check("Drakkisath: 2 kills, gang best 140, yours 140 (" + str(bos) + ")", bos == "2/140/140")
+rare = LA.eval('(function() for _, b in ipairs(ADDON_NS.DJ:Bosses("UpperBlackrockSpire")) do if b.name == "Jed Runewatcher" then return tostring(b.rare) .. "/" .. b.n end end end)()')
+check("Jed is a rare, 1 kill (" + str(rare) + ")", rare == "true/1")
+lo = LA.eval('(function() local o = {} for _, l in ipairs(ADDON_NS.DJ:Loot("UpperBlackrockSpire")) do o[#o+1] = l.id end return table.concat(o, ",") end)()')
+check("loot from the run matched, the old drop not (" + str(lo) + ")", lo == "13098")
+most = LA.eval('(function() local m = ADDON_NS.DJ:Board("UpperBlackrockSpire") return m[1].pid .. ":" .. m[1].runs end)()')
+check("most runs: you with 3 (" + str(most) + ")", most == me + ":3")
+lbrs = LA.eval('#ADDON_NS.DJ:Runs("LowerBlackrockSpire")')
+check("nothing landed in LBRS", lbrs == 0)
+
+# the tab: the picker, then a page
+LA.execute('ADDON_NS.Window:Create() ADDON_NS.Window.frame:Show() ADDON_NS.Window:Select("dungeons")'); run(1)
+t = 'ADDON_NS.Window.tabs.dungeons'
+check("tab built and shown", LA.eval(t + ' and ' + t + ':IsShown()') == True)
+LA.execute(t + ':Refresh()')
+check("Dungeons section in the bar", LA.eval('(function() for _, s in ipairs(ADDON_NS.Window.SECTIONS) do if s.key == "dungeons" then return true end end return false end)()') == True)
+LA.execute(t + ':Open("UpperBlackrockSpire")'); run(1)
+check("page open after a click", LA.eval(t + '.RefreshPage ~= nil') == True)
+# walking into a dungeon opens its page; "All dungeons" keeps the list
+LA.execute(t + ':Open(nil)')
+LA.execute('IN_INSTANCE = true; GetInstanceInfo = function() return "Scholomance", "party", 1, "", 5, 0, false, 289 end FIRE("PLAYER_ENTERING_WORLD")'); run(3)
+LA.execute(t + ':Refresh()')
+here = LA.eval('ADDON_NS.DJ.Here()')
+check("Here() = Scholomance (" + str(here) + ")", here == "Scholomance")
+errs = list(GA.ERRORS.values()) if hasattr(GA, "ERRORS") else []
+check("no errors " + str(errs[:3]), not errs)
+print("FAILS:", fails) if fails else print("OK dungeons tab")
