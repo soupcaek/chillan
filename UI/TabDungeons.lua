@@ -7,7 +7,8 @@ local UI, C, hex = ns.UI, ns.C, ns.hex
 
 local MASK = ns.TEX .. "PortraitMask"
 local RING = ns.TEX .. "PortraitRing"
-local PAD, GAP, COLS_MIN_W = 16, 10, 1000
+local PAD, GAP = 16, 10
+local TILE_W, TILE_H = 250, 120
 local PURPLE, GOLD = "A78BFA", "E0B04F"
 -- the game's pictures: the Encounter Journal paintings show their picture in this part of the file;
 -- the loading screens are 2992 x 1684, cut around 45 % down
@@ -224,10 +225,9 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
     heads:Reset() tiles:Reset()
     local W = math.max(500, math.floor(pScroll:GetWidth() + 0.5))
     pContent:SetWidth(W)
-    -- three a row in the normal window (the names and numbers need ~250 px), four when it's wide
-    local cols = W >= COLS_MIN_W and 4 or 3
-    local tw = math.floor((W - GAP * (cols - 1)) / cols)
-    local th = math.floor(math.min(140, math.max(96, tw * 0.48)))
+    -- (1.4.91) the tiles keep their size; a wider window fits more of them in a row
+    local tw, th = TILE_W, TILE_H
+    local cols = math.max(1, math.floor((W + GAP) / (tw + GAP)))
     local q = (search:GetText() or ""):lower()
     local here = DJ.Here()
     local level = ns.S(UnitLevel, "player") or 60

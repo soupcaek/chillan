@@ -1574,36 +1574,73 @@ function W:BuildShopping(p)
   S.listsP:SetPoint("TOPLEFT", 0, 0)
   S.listsP:SetPoint("BOTTOMLEFT", 0, 0)
   S.listsP:SetWidth(SHOP_LEFT)
-  S.lists = list(S.listsP.body, { 70 }, nil, function(r, l, idx)
-    local t = SL.Totals(l)
+  -- (1.4.91) two lines a list: its name, then items · crafts · what's left to buy
+  S.lrows = {}
+  local LH = 40
+  function S.DrawLists()
+    local lists = SL.Lists()
     local _, cur = SL.Cur()
-    r:Set(nil, l.name .. dim("  " .. #l.items .. (#l.items == 1 and " item" or " items") .. (l.recipe and (" · " .. (l.crafts or 1) .. "×") or "")),
-      t.buy > 0 and coins(t.buy) or dim("—"))
-    r:Mark(idx == cur)
-  end, function(l, button, row)
-    local idx
-    for i, x in ipairs(SL.Lists()) do if x == l then idx = i end end
-    if button == "RightButton" then
-      UI.Menu(row, {
-        { text = "Rename", func = function()
-          UI.Prompt("Rename the list", { { label = "Name", value = l.name } }, function(v) SL.Rename(idx, v) W:DrawShopping() end)
-        end },
-        { text = "Delete the list", func = function() SL.Delete(idx) W:DrawShopping() end },
-      })
-      return
+    for i, l in ipairs(lists) do
+      local r = S.lrows[i]
+      if not r then
+        r = CreateFrame("Button", nil, S.listsP.body)
+        r:SetHeight(LH)
+        r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        r.bg = r:CreateTexture(nil, "BACKGROUND")
+        r.bg:SetAllPoints()
+        r.bar = r:CreateTexture(nil, "ARTWORK")
+        r.bar:SetPoint("TOPLEFT") r.bar:SetPoint("BOTTOMLEFT") r.bar:SetWidth(3)
+        r.bar:SetColorTexture(hex(C.accent))
+        r.name = UI.Text(r, 13, "semi", C.text)
+        r.name:SetPoint("TOPLEFT", 12, -6) r.name:SetPoint("RIGHT", -8, 0)
+        r.name:SetJustifyH("LEFT") r.name:SetWordWrap(false)
+        r.sub = UI.Text(r, 11, nil, C.muted)
+        r.sub:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3) r.sub:SetPoint("RIGHT", -8, 0)
+        r.sub:SetJustifyH("LEFT") r.sub:SetWordWrap(false)
+        r:SetScript("OnEnter", function(self) if not self.cur then self.bg:SetColorTexture(1, 1, 1, 0.04) end end)
+        r:SetScript("OnLeave", function(self) if not self.cur then self.bg:SetColorTexture(0, 0, 0, 0) end end)
+        r:SetScript("OnClick", function(self, button)
+          local idx = self.idx
+          local l = SL.Lists()[idx]
+          if not l then return end
+          if button == "RightButton" then
+            UI.Menu(self, {
+              { text = "Rename", func = function()
+                UI.Prompt("Rename the list", { { label = "Name", value = l.name } }, function(v) SL.Rename(idx, v) W:DrawShopping() end)
+              end },
+              { text = "Delete the list", func = function() SL.Delete(idx) W:DrawShopping() end },
+            })
+            return
+          end
+          SL.SetCur(idx)
+          W:DrawShopping()
+        end)
+        S.lrows[i] = r
+      end
+      r.idx, r.cur = i, i == cur
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", 0, -(i - 1) * (LH + 2))
+      r:SetPoint("RIGHT", S.listsP.body, "RIGHT", 0, 0)
+      local t = SL.Totals(l)
+      r.name:SetText(l.name)
+      r.sub:SetText(#l.items .. (#l.items == 1 and " item" or " items") .. (l.recipe and (" · " .. (l.crafts or 1) .. (l.crafts == 1 and " craft" or " crafts")) or "")
+        .. "  ·  " .. (t.buy > 0 and (coins(t.buy) .. dim(" to buy")) or dim("nothing to buy")))
+      r.bg:SetColorTexture(1, 1, 1, r.cur and 0.07 or 0)
+      r.bar:SetShown(r.cur)
+      r:Show()
     end
-    SL.SetCur(idx)
-    W:DrawShopping()
-  end)
-  S.lists:SetPoint("TOPLEFT", 0, 0)
-  S.lists:SetPoint("BOTTOMRIGHT", 0, 150)
-  S.lists.emptyText = "No lists yet."
+    for i = #lists + 1, #S.lrows do S.lrows[i]:Hide() end
+    S.noLists = S.noLists or UI.Text(S.listsP.body, 12, nil, C.dim)
+    S.noLists:SetPoint("TOPLEFT", 4, -8)
+    S.noLists:SetText("No lists yet.")
+    S.noLists:SetShown(#lists == 0)
+  end
   S.newBtn = button(S.listsP.body, SHOP_LEFT - 20, 26, "+ New list", "mkSec", function()
     UI.Prompt("New shopping list", { { label = "Name", placeholder = "Flask farm" } }, function(v) SL.New(v) W:DrawShopping() end)
   end)
   S.newBtn:SetPoint("BOTTOMLEFT", 0, 116)
   -- a recipe: type its name, Enter for the matches
-  S.recipe = edit(S.listsP.body, SHOP_LEFT - 20, "Add a recipe: Lionheart Helm, Crusader …", function()
+  S.recipe = edit(S.listsP.body, SHOP_LEFT - 20, "Add a recipe", function()
     if S.recipe.sug and S.recipe.sug:PickCurrent() then return end
     local items = S.recipe.sug and S.recipe.sug.items
     if items and items[1] then S.recipe.sug:Pick(1) else W:ShopRecipeMenu() end
@@ -1621,7 +1658,7 @@ function W:BuildShopping(p)
     return out
   end)
   -- an item
-  S.item = edit(S.listsP.body, SHOP_LEFT - 20, "Add an item: type or shift-click", function() W:ShopAddItem() end)
+  S.item = edit(S.listsP.body, SHOP_LEFT - 20, "Add an item", function() W:ShopAddItem() end)
   S.item:SetPoint("BOTTOMLEFT", 0, 48)
   attachSuggest(S.item, function(x) S.item:SetText(x.name or "") W:ShopAddItem(x.itemID or mkeyOf(x)) end)
   S.msg = UI.Text(S.listsP.body, 11, nil, C.dim)
@@ -1655,7 +1692,7 @@ function W:BuildShopping(p)
   S.craftsL:SetPoint("LEFT", S.plus, "RIGHT", 6, 0)
   S.craftsL:SetText("craft")
   local cols = { 40, 40, 40, 86, 86 }
-  S.head = header(body, cols, nil, "Item  ·  click a row to leave it out, right-click to remove", "Need", "Have", "Buy", "Each now", "Cost")
+  S.head = header(body, cols, nil, "Item", "Need", "Have", "Buy", "Each now", "Cost")
   S.head:SetPoint("TOPLEFT", -4, -44) S.head:SetPoint("TOPRIGHT", 4, -44)
   S.rows = list(body, cols, nil, function(r, row)
     local name, q, icon = itemName(row.id)
@@ -1688,12 +1725,12 @@ function W:BuildShopping(p)
     W:DrawShopping()
   end)
   S.rows:SetPoint("TOPLEFT", S.head, "BOTTOMLEFT", 0, -2)
-  S.rows:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 4, 104)
+  S.rows:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 4, 124)
   S.rows.emptyText = "Add a recipe or items on the left."
   -- the totals
   local tl = solid(body, PLINEc(), "ARTWORK")
   tl:SetHeight(1)
-  tl:SetPoint("BOTTOMLEFT", -4, 98) tl:SetPoint("BOTTOMRIGHT", 4, 98)
+  tl:SetPoint("BOTTOMLEFT", -4, 118) tl:SetPoint("BOTTOMRIGHT", 4, 118)
   S.tot = {}
   for i = 1, 4 do
     local v = UI.Text(body, 16, "bold", C.text)
@@ -1701,33 +1738,31 @@ function W:BuildShopping(p)
     k:SetPoint("TOPLEFT", v, "BOTTOMLEFT", 0, -2)
     S.tot[i] = { v = v, k = k }
   end
-  S.tot[1].v:SetPoint("BOTTOMLEFT", 2, 60)
+  S.tot[1].v:SetPoint("BOTTOMLEFT", 2, 80)
   S.tot[2].v:SetPoint("LEFT", S.tot[1].v, "LEFT", 150, 0)
   S.tot[3].v:SetPoint("LEFT", S.tot[2].v, "LEFT", 150, 0)
-  S.tot[4].v:SetPoint("BOTTOMRIGHT", -2, 60)
+  S.tot[4].v:SetPoint("BOTTOMRIGHT", -2, 80)
   S.tot[4].k:ClearAllPoints()
   S.tot[4].k:SetPoint("TOPRIGHT", S.tot[4].v, "BOTTOMRIGHT", 0, -2)
   local bl = solid(body, PLINEc(), "ARTWORK")
   bl:SetHeight(1)
-  bl:SetPoint("BOTTOMLEFT", -4, 36) bl:SetPoint("BOTTOMRIGHT", 4, 36)
+  bl:SetPoint("BOTTOMLEFT", -4, 62) bl:SetPoint("BOTTOMRIGHT", 4, 62)
   -- the buy bar
   S.buyAll = button(body, 150, 28, "Buy all", "mkPri", function() W:ShopStep(false) end)
   S.buyAll:SetPoint("BOTTOMRIGHT", 0, 0)
   S.buySel = button(body, 150, 28, "Buy selected", "mkSec", function() W:ShopStep(true) end)
   S.buySel:SetPoint("RIGHT", S.buyAll, "LEFT", -8, 0)
-  S.check = button(body, 110, 28, "Check prices", "mkSec", function() local l = SL.Cur() if l then SL.Check(l, function() W:DrawShopping() end) end end)
+  S.check = button(body, 110, 28, "Refresh prices", "mkSec", function() local l = SL.Cur() if l then SL.Check(l, function() W:DrawShopping() end, true) end end)
   S.check:SetPoint("RIGHT", S.buySel, "LEFT", -8, 0)
-  S.next = UI.Text(body, 11, nil, C.muted)
-  S.next:SetPoint("BOTTOMLEFT", 2, 15)
-  S.next:SetPoint("RIGHT", S.check, "LEFT", -10, 0)
+  S.check.tooltip = "Prices come live from the auction house while it's open; this asks again now."
+  -- what the next click buys: its own line, the whole width
+  S.next = UI.Text(body, 12, nil, C.muted)
+  S.next:SetPoint("BOTTOMLEFT", 2, 40)
+  S.next:SetPoint("RIGHT", body, "RIGHT", -2, 0)
   S.next:SetJustifyH("LEFT")
   S.next:SetWordWrap(false)
-  S.hint = UI.Text(body, 10, nil, C.dim)
-  S.hint:SetPoint("BOTTOMLEFT", 2, 2)
-  S.hint:SetPoint("RIGHT", S.check, "LEFT", -10, 0)
-  S.hint:SetJustifyH("LEFT")
-  S.hint:SetWordWrap(false)
-  S.hint:SetText("A click for every purchase, as the game wants: one for the price, one to pay.")
+  local tip = "A click for every purchase, as the game wants: one click for the price, one to pay."
+  S.buyAll.tooltip, S.buySel.tooltip = tip, tip
 end
 
 function W:ShopRecipeMenu()
@@ -1804,11 +1839,32 @@ function W:ShopStep(onlySelected)
   self:DrawShopping()
 end
 
+-- (1.4.91) while the auction house is open, every price the Market window shows comes from it: the
+-- items on the tab you're looking at are asked in the background (cached 2 minutes, again every 3)
+function W:Warm(tag, reqs)
+  if not AH.open then return end
+  self.warm = self.warm or {}
+  local w = self.warm[tag]
+  local t = GetTime()
+  if w and t - w.at < W.WARM_EVERY and w.n == #reqs then return end
+  self.warm[tag] = { at = t, n = #reqs }
+  local function back() if W.frame and W.frame:IsShown() then W:OnChange("listing") end end
+  for _, req in ipairs(reqs) do pcall(AH.Ask, req, back, false, false) end
+end
+
 function W:DrawShopping()
   local S = self.shopL
   if not S then return end
   local SL = ns.Shop
-  S.lists:SetData(SL.Lists())
+  if AH.open then
+    local reqs, cur = {}, SL.Cur()
+    for _, l in ipairs(SL.Lists()) do
+      if l == cur then for _, it in ipairs(l.items) do table.insert(reqs, 1, AH.ShopReq({ id = it.id })) end
+      else for _, it in ipairs(l.items) do reqs[#reqs + 1] = AH.ShopReq({ id = it.id }) end end
+    end
+    self:Warm("shopping", reqs)
+  end
+  S.DrawLists()
   S.listsP.right:SetText(#SL.Lists() .. (#SL.Lists() == 1 and " list" or " lists"))
   local l = SL.Cur()
   local isRecipe = l and l.recipe
@@ -2070,6 +2126,11 @@ function W:DrawShop()
   local s = self.shopP
   if not s then return end
   local l = AH.ShopList()
+  if AH.open then
+    local reqs = {}
+    for _, it in ipairs(l) do reqs[#reqs + 1] = AH.ShopReq(it) end
+    self:Warm("tracker", reqs)
+  end
   local under = 0
   for _, it in ipairs(l) do
     local key = AH.ShopReq(it).key
@@ -2321,4 +2382,8 @@ ns:Listen("MKAH", function(what)
 end)
 
 -- (1.4.91) the Sell tab's background prices, refreshed while it stays open
-C_Timer.NewTicker(30, function() if W.frame and W.frame:IsShown() then pcall(W.WarmSell, W) end end)
+C_Timer.NewTicker(30, function()
+  if not (W.frame and W.frame:IsShown()) then return end
+  pcall(W.WarmSell, W)
+  if W.tab == 3 then pcall(W.DrawShopping, W) elseif W.tab == 5 then pcall(W.DrawShop, W) end
+end)

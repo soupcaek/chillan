@@ -331,8 +331,8 @@ function SL.Step(list, onlySelected, after)
 end
 
 -- ask the auction house for every row still to buy
-function SL.Check(list, cb)
+function SL.Check(list, cb, force)
   for _, it in ipairs(list and list.items or {}) do
-    if have(it.id) < it.n * (list.recipe and (list.crafts or 1) or 1) then AH.Ask(AH.ShopReq({ id = it.id }), cb, false) end
+    if have(it.id) < it.n * (list.recipe and (list.crafts or 1) or 1) then AH.Ask(AH.ShopReq({ id = it.id }), cb, force or false) end
   end
 end

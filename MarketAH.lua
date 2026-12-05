@@ -378,17 +378,27 @@ function AH.NotePosted(n)
   s.w.p, s.t.p = s.w.p + (n or 1), s.t.p + (n or 1)
   AH.dirty = true
 end
-function AH.NoteSale(auctionID, itemID, qty, total)
+function AH.NoteSale(auctionID, itemID, qty, total, name)
   if not (auctionID and itemID and total and total > 0) then return false end
   local s = AH.Stats()
   local k = auctionID .. ":" .. (qty or 1)
   if s.seen[k] then return false end
   local t = ns.Now()
   s.seen[k] = t
+  -- (1.4.91) one sale seen two ways (its price as posted, then the auction list's own number): once
+  local real = type(auctionID) == "number"
+  if name then
+    for _, x in ipairs(s.sales) do
+      if not x.pair and x.n == name and x.q == (qty or 1) and x.at > t - 3 * 86400 and (x.real or false) ~= real then
+        x.pair = true
+        return false
+      end
+    end
+  end
   local net = AH.AfterCut(total)
   s.w.g, s.w.i, s.w.s = s.w.g + net, s.w.i + (qty or 1), s.w.s + 1
   s.t.g, s.t.i, s.t.s = s.t.g + net, s.t.i + (qty or 1), s.t.s + 1
-  table.insert(s.sales, 1, { id = itemID, q = qty or 1, g = net, at = t })
+  table.insert(s.sales, 1, { id = itemID, q = qty or 1, g = net, at = t, n = name, real = real or nil })
   local oldest = t - AH.SALES_DAYS * 86400
   while #s.sales > 500 or (s.sales[#s.sales] and s.sales[#s.sales].at < oldest) do table.remove(s.sales) end
   for key, at in pairs(s.seen) do if at < t - 3 * 86400 then s.seen[key] = nil end end
@@ -706,7 +716,7 @@ on("OWNED_AUCTIONS_UPDATED", function()
       list[#list + 1] = x
       if x.sold then
         local price = a.buyoutAmount or a.bidAmount
-        if price then AH.NoteSale(a.auctionID, AH.MKey(x), x.qty, AH.SaleTotal(x.itemID, x.qty, price, commodity)) end
+        if price then AH.NoteSale(a.auctionID, AH.MKey(x), x.qty, AH.SaleTotal(x.itemID, x.qty, price, commodity), x.name) end
       end
     end
   end
@@ -737,11 +747,95 @@ on("CHAT_MSG_SYSTEM", function(msg)
   for _, x in ipairs(ns.db.mkOwned or {}) do
     if not x.sold and not x.commodity and x.name == name and x.price and x.auctionID then
       x.sold = true
-      if AH.NoteSale(x.auctionID, AH.MKey(x), x.qty, AH.SaleTotal(x.itemID, x.qty, x.price, false)) then changed("sale") end
+      if AH.NoteSale(x.auctionID, AH.MKey(x), x.qty, AH.SaleTotal(x.itemID, x.qty, x.price, false), name) then changed("sale") end
+      return
+    end
+  end
+  -- (1.4.91) an auction posted and left before Chillan saw your auction list (Adee's Taran Icebreaker):
+  -- its price as it was posted
+  for _, x in ipairs(ns.db.mkPosted or {}) do
+    if not x.sold and not x.commodity and x.name == name and x.price then
+      x.sold = true
+      if AH.NoteSale("p" .. x.at .. ":" .. (x.itemID or 0), AH.MKey(x), x.qty, x.price, name) then changed("sale") end
       return
     end
   end
 end)
+
+-- (1.4.91) every auction you post, from Chillan's Sell tab or the game's own window: name, price and
+-- count, kept 3 days, so a sale is counted even when Chillan never saw your auction list
+local function notePosted(loc, qty, price, commodity)
+  if not (loc and price) then return end
+  local okI, id = pcall(C_Item.GetItemID, loc)
+  local okN, nm = pcall(C_Item.GetItemName, loc)
+  if not okI or not id then return end
+  ns.db.mkPosted = ns.db.mkPosted or {}
+  local list = ns.db.mkPosted
+  qty = math.max(1, tonumber(qty) or 1)
+  -- a post and its confirm are one auction
+  local last = list[1]
+  if last and last.itemID == id and last.qty == qty and ns.Now() - last.at < 15 then return end
+  table.insert(list, 1, { itemID = id, name = okN and nm or nil, qty = qty, commodity = commodity or nil,
+    price = commodity and price * qty or price, at = ns.Now() })
+  local cut = ns.Now() - 3 * 86400
+  for i = #list, 1, -1 do if i > 100 or list[i].at < cut then table.remove(list, i) end end
+end
+local hooked = {}
+local function hookPosts()
+  if not C_AuctionHouse then return end
+  for _, fn in ipairs({ "PostItem", "ConfirmPostItem" }) do
+    if C_AuctionHouse[fn] and not hooked[fn] then
+      hooked[fn] = true
+      hooksecurefunc(C_AuctionHouse, fn, function(loc, duration, qty, bid, buyout) pcall(notePosted, loc, qty, buyout or bid, false) end)
+    end
+  end
+  for _, fn in ipairs({ "PostCommodity", "ConfirmPostCommodity" }) do
+    if C_AuctionHouse[fn] and not hooked[fn] then
+      hooked[fn] = true
+      hooksecurefunc(C_AuctionHouse, fn, function(loc, duration, qty, unit) pcall(notePosted, loc, qty, unit, true) end)
+    end
+  end
+end
+hookPosts()
+on("AUCTION_HOUSE_SHOW", hookPosts)
+-- and the auction list asked again after a post, so the new auction is matched by its own number
+on("AUCTION_HOUSE_AUCTION_CREATED", function() C_Timer.After(1, function() if AH.open then pcall(AH.RefreshOwned) end end) end)
+
+-- (1.4.91) the mailbox: an "Auction successful" mail says exactly what sold and for how much. A sale
+-- already counted (from the message or the auction list) isn't counted twice.
+local function readInvoices()
+  if not (GetInboxNumItems and GetInboxInvoiceInfo) then return end
+  local st = AH.Stats()
+  st.inv = st.inv or {}
+  for i = 1, (GetInboxNumItems() or 0) do
+    local okI, kind, itemName, buyer, bid, buyout, deposit, consignment, moneyDelay, etaHour, etaMin, count = pcall(GetInboxInvoiceInfo, i)
+    if okI and kind == "seller" and itemName and (bid or 0) > 0 then
+      local _, _, _, _, _, _, _, _, _, _, daysLeft = GetInboxHeaderInfo(i)
+      local key = itemName .. ":" .. (count or 1) .. ":" .. bid .. ":" .. math.floor((daysLeft or 0) * 24)
+      if not st.inv[key] then
+        st.inv[key] = ns.Now()
+        local q = count or 1
+        -- the same sale counted already in the last 3 days?
+        local dup
+        for _, x in ipairs(st.sales) do
+          if not x.inv and x.n == itemName and x.q == q and x.at > ns.Now() - 3 * 86400 then dup = x break end
+        end
+        if dup then dup.inv = true
+        else
+          local id
+          for _, x in ipairs(ns.db.mkPosted or {}) do if x.name == itemName then id = x.itemID break end end
+          if not id and C_Item.GetItemInfoInstant then local okG, gid = pcall(C_Item.GetItemInfoInstant, itemName) if okG then id = gid end end
+          if id and AH.NoteSale("m" .. key, AH.MKey({ itemID = id }), q, bid, itemName) then
+            for _, x in ipairs(st.sales) do if x.n == itemName and x.at == ns.Now() then x.inv = true end end
+            changed("sale")
+          end
+        end
+      end
+    end
+  end
+  for k, at in pairs(st.inv) do if at < ns.Now() - 40 * 86400 then st.inv[k] = nil end end
+end
+on("MAIL_INBOX_UPDATE", function() pcall(readInvoices) end)
 -- "lowest", "undercut", "sold", "checking", "noanswer"; and by how much
 function AH.Status(x)
   if x.sold then return "sold" end

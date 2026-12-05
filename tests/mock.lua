@@ -95,7 +95,13 @@ LOOT_ITEM_PUSHED_SELF = "You receive item: %s."
 NUM_CHAT_WINDOWS = 2
 
 function PlaySound() end
-function hooksecurefunc() end
+function hooksecurefunc(t, name, fn)
+  -- (1.4.91) a working hook: the original runs, then the hook
+  if type(t) == "string" then t, name, fn = _G, t, name end
+  if type(t) ~= "table" or type(t[name]) ~= "function" or type(fn) ~= "function" then return end
+  local orig = t[name]
+  t[name] = function(...) local r = { orig(...) } fn(...) return unpack(r) end
+end
 function RequestTimePlayed() REQUESTED_PLAYED = true end
 function ReloadUI() end
 function time() return NOW end
