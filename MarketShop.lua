@@ -76,6 +76,8 @@ end
 function SL.RecipeInfo(rid)
   rid = tonumber(rid)
   if not rid then return nil end
+  local _, by = SL.Catalog()
+  if by and by[rid] then return by[rid] end
   local c = infoCache()
   if c[rid] and c[rid].mats and #c[rid].mats > 0 then return c[rid] end
   if not (C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic) then return c[rid] end
@@ -98,6 +100,50 @@ function SL.RecipeInfo(rid)
   return c[rid]
 end
 
+-- (1.4.91) every recipe in the game, enchants too: read from Naowh's Professions Data when it's
+-- installed (built from Wowhead Forever; read where it lies, nothing copied into Chillan). Names come
+-- from the game's own spell names, so they match what you see in your profession window.
+SL.PROF = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking",
+  [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting", [356] = "Fishing", [393] = "Skinning", [755] = "Jewelcrafting" }
+local catalog, catalogBy
+local function spellName(id)
+  if C_Spell and C_Spell.GetSpellName then local ok, n = pcall(C_Spell.GetSpellName, id) if ok and n then return n end end
+  if GetSpellInfo then local ok, n = pcall(GetSpellInfo, id) if ok and n then return n end end
+end
+SL.SpellName = spellName
+function SL.Catalog()
+  if catalog then return catalog, catalogBy end
+  local N = _G.NaowhForever
+  if not N then return nil end
+  if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "NaowhForever_ProfessionsData") end
+  local okD, RD = pcall(function() return N.RecipeData end)
+  local okR, RR = pcall(function() return N.Professions and N.Professions.RecipeReagents end)
+  if not (okD and okR and type(RD) == "table" and type(RR) == "table") then return nil end
+  catalog, catalogBy = {}, {}
+  for skill, prof in pairs(RD) do
+    for _, rec in ipairs(type(prof) == "table" and prof.recipes or {}) do
+      local rid = tonumber(rec.spell)
+      local r = rid and RR[rid]
+      if r and not catalogBy[rid] then
+        local mats = {}
+        for i = 1, #r, 2 do
+          local id, n = tonumber(r[i]), tonumber(r[i + 1])
+          if id and n then mats[#mats + 1] = { id = id, n = n } end
+        end
+        local name = spellName(rid)
+        if name and #mats > 0 then
+          local e = { rid = rid, name = name, prof = SL.PROF[skill] or "", out = tonumber(rec.item), made = tonumber(r.made), mats = mats }
+          catalog[#catalog + 1] = e
+          catalogBy[rid] = e
+        end
+      end
+    end
+  end
+  table.sort(catalog, function(a, b) return a.name < b.name end)
+  return catalog, catalogBy
+end
+function SL.HasCatalog() return SL.Catalog() ~= nil end
+
 -- every recipe known to you or the gang: { [rid] = { pid, … } }
 function SL.KnownRecipes()
   local out = {}
@@ -112,28 +158,48 @@ function SL.KnownRecipes()
   return out
 end
 
--- recipes whose name has the words typed: { { rid, name, by = { pid } }, … } (best first, max 12)
+-- recipes whose name has every word typed, in any order ("crusader" finds "Enchant Weapon - Crusader"):
+-- { { rid, name, prof, out, by = { pid } }, … } best first (starts with the words, then shortest)
 function SL.FindRecipes(q, max)
   q = tostring(q or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if #q < 2 then return {} end
-  local hits = {}
-  for rid, by in pairs(SL.KnownRecipes()) do
-    local info = SL.RecipeInfo(rid)
-    local nm = info and info.name and info.name:lower()
-    if nm then
-      local at = nm:find(q, 1, true)
-      if at then hits[#hits + 1] = { rid = rid, name = info.name, by = by, rank = (at == 1 and 0 or 1) * 1000 + #nm } end
-    end
+  local words = {}
+  for w in q:gmatch("%S+") do words[#words + 1] = w end
+  local known = SL.KnownRecipes()
+  local hits, seen = {}, {}
+  local function try(rid, info)
+    if seen[rid] or not info or not info.name then return end
+    local nm = info.name:lower()
+    for _, w in ipairs(words) do if not nm:find(w, 1, true) then return end end
+    seen[rid] = true
+    local at = nm:find(words[1], 1, true) or 99
+    local short = nm:gsub("^enchant [^%-]+ %- ", "")
+    local starts = (at == 1 or short:sub(1, #words[1]) == words[1]) and 0 or 1
+    hits[#hits + 1] = { rid = rid, name = info.name, prof = info.prof, out = info.out, by = known[rid] or {}, rank = starts * 1000 + #nm }
   end
+  for _, e in ipairs(SL.Catalog() or {}) do try(e.rid, e) end
+  for rid in pairs(known) do try(rid, SL.RecipeInfo(rid)) end
   table.sort(hits, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.name < b.name end)
   for i = (max or 12) + 1, #hits do hits[i] = nil end
   return hits
 end
 
+-- what a recipe's mats cost at the gang's market prices (for the suggestions)
+function SL.RecipeCost(rid)
+  local info = SL.RecipeInfo(rid)
+  if not info or not info.mats then return nil end
+  local sum, any = 0, false
+  for _, m in ipairs(info.mats) do
+    local e = ns.Market and ns.Market.Get and ns.Market:Get(m.id)
+    if e and e.v then sum, any = sum + e.v * m.n, true end
+  end
+  return any and sum or nil
+end
+
 -- a recipe as a list of its own: its mats × crafts (a list of that name gets them again, not twice)
 function SL.AddRecipe(rid, crafts, by)
   local info = SL.RecipeInfo(rid)
-  if not info or not info.mats or #info.mats == 0 then return nil, "The game hasn't shown this recipe's mats here yet. Whoever crafts it can open it once in their profession window." end
+  if not info or not info.mats or #info.mats == 0 then return nil, "This recipe's mats aren't known here. Naowh's Professions addon has them all." end
   local list
   for _, l in ipairs(db().lists) do if l.recipe == rid then list = l end end
   if not list then

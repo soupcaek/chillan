@@ -287,7 +287,9 @@ end
 -- (1.4.82) suggestions under a box while you type, from the auction house: up to 8, best match
 -- first; click one, or ↑↓ and Enter; Esc closes. onPick(r) gets the item (id, name, key …).
 local SUG_N, SUG_H = 8, 24
-local function attachSuggest(box, onPick)
+-- (1.4.91) source(text) → items, for suggestions not from the auction house (recipes): each item
+-- { name, icon, quality, sub (grey, before the right text), right }
+local function attachSuggest(box, onPick, source)
   local eb = box.edit or box
   local d = UI.Panel(box, C.panel, C.line, true)
   d:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -331,8 +333,8 @@ local function attachSuggest(box, onPick)
       if i <= n and x then
         r.icon:SetTexture(x.icon or 134400)
         r.name:SetText(qhex(x.quality) .. (x.name or "…") .. "|r")
-        r.qty:SetText(x.qty and (x.qty .. " up") or "")
-        r.price:SetText(x.minPrice and coins(x.minPrice) or "")
+        r.qty:SetText(x.sub or (x.qty and (x.qty .. " up")) or "")
+        r.price:SetText(x.right or (x.minPrice and coins(x.minPrice)) or "")
         r.hl:SetShown(i == self.sel)
         r:Show()
       else
@@ -340,12 +342,24 @@ local function attachSuggest(box, onPick)
       end
     end
     local q = AH.sug.text or ""
+    if source then
+      self.foot:SetText(n == 0 and ("No recipe matches \"" .. (eb:GetText() or "") .. "\"") or ("↑↓ to pick · Enter · " .. n .. " of " .. #self.items .. " recipes"))
+      self:SetHeight(3 + math.max(n, 0) * SUG_H + 26)
+      return
+    end
     if AH.sug.waiting and n == 0 then self.foot:SetText("Searching the auction house …")
     elseif n == 0 then self.foot:SetText("No match on the auction house for \"" .. q .. "\"")
     else self.foot:SetText("↑↓ to pick · Enter · " .. n .. " of " .. #self.items .. " matches") end
     self:SetHeight(3 + math.max(n, 0) * SUG_H + 26)
   end
   function d:Open(text)
+    if source then
+      d.items = source(text) or {}
+      if d.sel > #d.items then d.sel = 0 end
+      d:Paint()
+      d:Show()
+      return
+    end
     AH.Suggest(text, function()
       if not eb:HasFocus() then return end
       d.items = AH.sug.list or {}
@@ -371,7 +385,7 @@ local function attachSuggest(box, onPick)
   eb:HookScript("OnTextChanged", function(_, user)
     if not user then return end
     local t = eb:GetText() or ""
-    if #t < 3 then AH.Suggest("") d:Hide() return end
+    if #t < (source and 2 or 3) then if not source then AH.Suggest("") end d:Hide() return end
     d.sel = 0
     d:Open(t)
   end)
@@ -1550,7 +1564,7 @@ end
 -- (1.4.91) Shopping: named lists on the left (a recipe's mats × crafts, or any items); the list's
 -- need / have / buy, today's price and cost on the right; Buy selected / Buy all, a click per step
 ---------------------------------------------------------------------------
-local SHOP_LEFT = 236
+local SHOP_LEFT = 300
 function W:BuildShopping(p)
   local S = {}
   self.shopL = S
@@ -1589,9 +1603,23 @@ function W:BuildShopping(p)
   end)
   S.newBtn:SetPoint("BOTTOMLEFT", 0, 116)
   -- a recipe: type its name, Enter for the matches
-  S.recipe = edit(S.listsP.body, SHOP_LEFT - 20, "Add a recipe: Lionheart Helm …", function() W:ShopRecipeMenu() end)
+  S.recipe = edit(S.listsP.body, SHOP_LEFT - 20, "Add a recipe: Lionheart Helm, Crusader …", function()
+    if S.recipe.sug and S.recipe.sug:PickCurrent() then return end
+    local items = S.recipe.sug and S.recipe.sug.items
+    if items and items[1] then S.recipe.sug:Pick(1) else W:ShopRecipeMenu() end
+  end)
   S.recipe:SetPoint("BOTTOMLEFT", 0, 82)
-  S.recipe.tooltip = "Type part of the name and press Enter: your recipes and the gang's. All its mats go on a list of its own."
+  attachSuggest(S.recipe, function(x) W:ShopAddRecipe(x.rid, x.by) end, function(text)
+    local out = {}
+    for _, h in ipairs(ns.Shop.FindRecipes(text, 30)) do
+      local icon = h.out and C_Item.GetItemIconByID and select(2, pcall(C_Item.GetItemIconByID, h.out))
+      if not icon and C_Spell and C_Spell.GetSpellTexture then icon = select(2, pcall(C_Spell.GetSpellTexture, h.rid)) end
+      local cost = ns.Shop.RecipeCost(h.rid)
+      out[#out + 1] = { rid = h.rid, by = h.by[1], name = h.name, icon = type(icon) ~= "boolean" and icon or nil, quality = 1,
+        sub = h.prof, right = cost and coins(cost) or "" }
+    end
+    return out
+  end)
   -- an item
   S.item = edit(S.listsP.body, SHOP_LEFT - 20, "Add an item: type or shift-click", function() W:ShopAddItem() end)
   S.item:SetPoint("BOTTOMLEFT", 0, 48)
@@ -1732,6 +1760,21 @@ function W:ShopRecipeMenu()
     end }
   end
   UI.Menu(S.recipe, items, true)
+end
+
+function W:ShopAddRecipe(rid, by)
+  local S = self.shopL
+  local SL = ns.Shop
+  local l, err = SL.AddRecipe(rid, 1, by)
+  if l then
+    S.recipe:SetText("")
+    S.recipe.edit:ClearFocus()
+    S.msg:SetText(dim(#l.items .. " mats added. Use – and + for more crafts."))
+    if AH.open then SL.Check(l, function() W:DrawShopping() end) end
+  else
+    S.msg:SetText(ns.Colorize(err or "Couldn't read that recipe.", C.red))
+  end
+  self:DrawShopping()
 end
 
 function W:ShopAddItem(pickedID)

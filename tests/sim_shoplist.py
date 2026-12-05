@@ -65,6 +65,22 @@ LA.execute('FIRE("COMMODITY_PURCHASE_SUCCEEDED")'); run(1)
 LA.execute('local l = ADDON_NS.Shop.New("Flask farm") ADDON_NS.Shop.AddItem(l, 7002, 4) ADDON_NS.FLASK = l')
 check("named lists: 2", LA.eval('#ADDON_NS.Shop.Lists()') == 2)
 check("a plain list counts no crafts", LA.eval('ADDON_NS.Shop.Rows(ADDON_NS.FLASK)[1].need') == 4)
+# (1.4.91) every recipe in the game from Naowh's Professions Data, enchants too
+LA.execute(r'''
+NaowhForever = { RecipeData = { [333] = { recipes = { { spell = 20034 } } }, [164] = { recipes = { { spell = 16728, item = 7100 } } } },
+  Professions = { RecipeReagents = { [20034] = { 14344, 4, 12811, 2 }, [16728] = { 7001, 10, 7002, 3 } } } }
+SPELLS = { [20034] = "Enchant Weapon - Crusader", [16728] = "Lionheart Helm" }
+C_Spell = C_Spell or {}
+C_Spell.GetSpellName = function(id) return SPELLS[id] end
+NAMES[14344], NAMES[12811] = "Large Brilliant Shard", "Righteous Orb"
+''')
+h = LA.eval('(function() local h = ADDON_NS.Shop.FindRecipes("crusader") return #h .. "|" .. (h[1] and (h[1].name .. "|" .. h[1].prof) or "-") end)()')
+check("type 'crusader': Enchant Weapon - Crusader, Enchanting, nobody needs to know it (%s)" % h, h == "1|Enchant Weapon - Crusader|Enchanting")
+h2 = LA.eval('(function() local h = ADDON_NS.Shop.FindRecipes("helm lion") return h[1] and h[1].rid end)()')
+check("words in any order: 'helm lion' finds Lionheart Helm", h2 == 16728)
+LA.execute('ADDON_NS.CRUS = ADDON_NS.Shop.AddRecipe(20034, 1)')
+c = LA.eval('(function() local l = ADDON_NS.CRUS local o = {} for _, it in ipairs(l.items) do o[#o+1] = it.id .. "x" .. it.n end return l.name .. "|" .. table.concat(o, ",") end)()')
+check("Crusader list: 4 Large Brilliant Shard + 2 Righteous Orb (%s)" % c, c == "Enchant Weapon - Crusader|14344x4,12811x2")
 # the tab draws
 LA.execute('ADDON_NS.MarketWin:Show(3)'); run(1)
 check("Shopping is tab 3 and draws", LA.eval('ADDON_NS.MarketWin.shopL ~= nil and ADDON_NS.MarketWin.pages[3]:IsShown()') == True)
