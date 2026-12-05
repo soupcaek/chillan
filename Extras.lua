@@ -174,7 +174,7 @@ function X:RunSummary(r)
     local q = ns.Pulse.LinkQuality(g.link)
     if q > bestQ then bestDrop, bestQ = g.link, q end
   end
-  local dur = (r.endAt or ns.Now()) - r.start
+  local dur = (r.endAt or ns.Now()) - X.RunFrom(r)
   local best = self:BestFor(r.name, r.raid and "RAID" or "DUNGEON")
   return { name = r.name, raid = r.raid, dur = dur, bosses = n, total = total, extra = extra, deaths = r.deaths or 0,
     wipes = r.wipes or 0, xp = pr and pr.xp or 0, value = ns.Pulse:LootValue(pr),
@@ -201,7 +201,7 @@ local function finishRun()
   local r = run
   run = nil
   ns.db.curRun = nil
-  local dur = (r.endAt or ns.Now()) - r.start
+  local dur = (r.endAt or ns.Now()) - X.RunFrom(r)
   if dur < 180 or r.bosses == 0 then return end
   r.dur = dur
   r.members = gangInGroup()
@@ -247,13 +247,17 @@ function X.StartRun(name, raid, keep)
   ns.db.curRun = run
   X.foughtAt = {}
 end
+-- (1.4.91) a run's time runs from the first pull after zoning in (buffing and waiting at the door
+-- don't count); before the first pull, from zoning in
+function X.RunFrom(r) return r and (r.firstPull or r.start) or ns.Now() end
+
 -- (1.4.91) a run saved before a logout, /reload or crash that isn't carried on: kept like any ended
 -- run (it used to be dropped, so the run was lost)
 function X.FinishSaved(saved)
   if type(saved) ~= "table" or saved == run or not saved.start then return end
   if ns.db.curRun == saved then ns.db.curRun = nil end
   local stop = saved.endAt or saved.leftAt or saved.seen or saved.start
-  local dur = stop - saved.start
+  local dur = stop - X.RunFrom(saved)
   if dur < 180 or (saved.bosses or 0) == 0 then return end
   saved.endAt = stop
   saved.endWhy = saved.endWhy or "not carried on"
@@ -458,6 +462,7 @@ function X:BossDown(name, secs, how, fightDeaths)
       finishRun()
       X.StartRun(nm, raid)
       run.pullAt = pullAt
+      run.firstPull = ns.Now()
     end
   end
   if not secs then
@@ -502,7 +507,7 @@ function X:BossDown(name, secs, how, fightDeaths)
     C_Timer.After(5, function()
       if r.posted then return end
       r.posted = true
-      local dur = math.floor(ns.Now() - r.start)
+      local dur = math.floor(ns.Now() - X.RunFrom(r))
       local members = gangInGroup()
       table.sort(members)
       if members[1] ~= ns.pid then return end

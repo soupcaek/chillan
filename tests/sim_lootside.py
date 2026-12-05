@@ -35,7 +35,7 @@ LA.execute('GameTooltip = GameTooltip or CreateFrame("GameTooltip") ADDON_NS.Pul
 # UBRS boss, then an LBRS boss: a new run
 LA.execute('FIRE("ENCOUNTER_START", 3062, "Pyroguard Emberseer", 1, 5)'); run(10)
 LA.execute('FIRE("ENCOUNTER_END", 3062, "Pyroguard Emberseer", 1, 5, 1)'); run(200)
-LA.execute('ADDON_NS.Extras:CurrentRun().start = ADDON_NS.Now() - 1200')   # the mock's clock stands still
+LA.execute('local r = ADDON_NS.Extras:CurrentRun() r.start = ADDON_NS.Now() - 1200 r.firstPull = r.start')   # the mock's clock stands still
 start1 = LA.eval('ADDON_NS.Extras:CurrentRun().start')
 print("  before:", LA.eval('(function() local r = ADDON_NS.Extras:CurrentRun() local o = {} for k in pairs(r.killed) do o[#o+1] = k end return table.concat(o, ",") .. "|" .. r.bosses .. "|" .. r.start .. "|" .. ADDON_NS.Now() end)()'))
 LA.execute('FIRE("PLAYER_REGEN_DISABLED")'); run(10)

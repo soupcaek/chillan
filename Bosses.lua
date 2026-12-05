@@ -202,10 +202,19 @@ end
 -- In a corridor with no subzone of its own the last side seen holds.
 local SUBZONE_WING = {
   ["blackrock spire"] = {
+    -- (1.4.91) Hordemar City is the first room inside: LBRS from the door, not from the first kill
+    ["hordemar city"] = "Lower", ["the burning shrine"] = "Lower",
     ["tazz'alaor"] = "Lower", ["tazz'alor"] = "Lower", ["skitterweb tunnels"] = "Lower", ["the storehouse"] = "Lower",
     ["chamber of battle"] = "Lower", ["halycon's lair"] = "Lower", ["mok'doom"] = "Lower",
     ["blackrock stadium"] = "Upper", ["dragonspire hall"] = "Upper", ["hall of binding"] = "Upper", ["spire throne"] = "Upper",
-    ["the furnace"] = "Upper", ["the molten span"] = "Upper", ["the rookery"] = "Upper",
+    ["the furnace"] = "Upper", ["the molten span"] = "Upper", ["the rookery"] = "Upper", ["hall of blackhand"] = "Upper",
+    ["the beast's lair"] = "Upper",
+  },
+  ["stratholme"] = {
+    ["king's square"] = "Main Gate", ["market row"] = "Main Gate", ["crusaders' square"] = "Main Gate", ["festival lane"] = "Main Gate",
+    ["the scarlet bastion"] = "Main Gate", ["the hall of lights"] = "Main Gate", ["the hoard"] = "Main Gate", ["the crimson throne"] = "Main Gate",
+    ["elders' square"] = "Service Entrance", ["the gauntlet"] = "Service Entrance", ["slaughter square"] = "Service Entrance",
+    ["the slaughter house"] = "Service Entrance",
   },
   ["scarlet monastery"] = {
     ["chamber of atonement"] = "Graveyard", ["forlorn cloister"] = "Graveyard", ["honor's tomb"] = "Graveyard",
@@ -216,7 +225,8 @@ local SUBZONE_WING = {
   ["dire maul"] = {
     ["warpwood quarter"] = "East", ["the shrine of eldretharr"] = "East", ["the hidden reach"] = "East", ["the conservatory"] = "East",
     ["capital gardens"] = "West", ["court of the highborne"] = "West", ["prison of immol'thar"] = "West",
-    ["gordok commons"] = "North", ["halls of destruction"] = "North", ["gordok's seat"] = "North",
+    ["gordok commons"] = "North", ["the gordok commons"] = "North", ["halls of destruction"] = "North", ["gordok's seat"] = "North",
+    ["the athenaeum"] = "West",
   },
 }
 local MAP_WING = {
@@ -224,6 +234,47 @@ local MAP_WING = {
   [235] = "North", [236] = "West", [237] = "West", [238] = "West", [239] = "East", [240] = "East",
 }
 B.lastWing = {}
+-- (1.4.91) the side from the trash you see (nameplates, your target) when the room doesn't say: these
+-- mobs live on one side only. Shared trash (Scarshield in BRS) isn't listed.
+local MOB_WING = {
+  ["blackrock spire"] = { { "smolderthorn", "Lower" }, { "spirestone", "Lower" }, { "spire spider", "Lower" }, { "spire scorpid", "Lower" },
+    { "blackhand", "Upper" }, { "rage talon", "Upper" }, { "chromatic", "Upper" }, { "bloodaxe", "Upper" }, { "rookery", "Upper" } },
+  ["stratholme"] = { { "scarlet", "Main Gate" }, { "crimson", "Main Gate" },
+    { "thuzadin", "Service Entrance" }, { "black guard", "Service Entrance" }, { "bile spewer", "Service Entrance" },
+    { "venom belcher", "Service Entrance" }, { "crypt crawler", "Service Entrance" }, { "crypt beast", "Service Entrance" } },
+  ["dire maul"] = { { "warpwood", "East" }, { "phase lasher", "East" }, { "wildspawn", "East" },
+    { "highborne", "West" }, { "arcane aberration", "West" }, { "mana remnant", "West" }, { "eldreth", "West" }, { "petrified", "West" },
+    { "gordok", "North" } },
+}
+-- where you are by default before anything says: LBRS (the door from the mountain leads there)
+local DEFAULT_WING = { ["blackrock spire"] = "Lower" }
+local function tableFor(t, instance)
+  local k = bareKey((B.Split(instance)))
+  for key, v in pairs(t) do local bk = bareKey(key) if k:sub(1, #bk) == bk then return v end end
+end
+function B.DefaultWing(instance, entry)
+  local name = tableFor(DEFAULT_WING, instance)
+  if not (name and entry and entry.wings) then return nil end
+  for i, w in ipairs(entry.wings) do if w.name == name then return i end end
+end
+function B.WingFromMob(instance, mob)
+  local list = tableFor(MOB_WING, instance)
+  if not list or type(mob) ~= "string" then return nil end
+  mob = norm(mob)
+  for _, m in ipairs(list) do if mob:find(m[1], 1, true) then return m[2] end end
+end
+-- a mob seen: remembered as where you are (a room you stand in still wins)
+function B.NoteMob(mob)
+  local inst = B.curInstName
+  if not inst then return end
+  local w = B.WingFromMob(inst, mob)
+  if not w then return end
+  local id = B.curInstID or bareKey((B.Split(inst)))
+  if B.lastWing.id ~= id or B.lastWing.name ~= w then
+    B.lastWing = { id = id, name = w, how = "mob" }
+    ns:Fire("PULSE")
+  end
+end
 function B.WingHere(instance, entry)
   entry = entry or B.Entry(instance)
   if not (entry and entry.wings) then return nil end
@@ -389,6 +440,8 @@ function B:For(instance, killed, here)
         end
       end
     end
+    -- (1.4.91) in your own run with nothing to go by yet: the side the door leads to (LBRS)
+    if not wi and mine then wi = B.DefaultWing(instance, entry) end
     if wi then base, wingName = entry.wings[wi].list, entry.wings[wi].name end
     -- (1.4.76) a usual run inside the side (UBRS Rend run): named in the run's name, or what's been killed
     local srs
@@ -600,3 +653,27 @@ ns:On("PLAYER_LOGIN", function()
     if ns.db.runRec then ns.db.runRec[k] = nil end
   end
 end)
+
+-- (1.4.91) walking from room to room, and the trash you see: the dungeon box follows the side you're on
+do
+  local last
+  local function check()
+    local inst = B.curInstName
+    if not inst then last = nil return end
+    local entry = B.Entry(inst)
+    if not (entry and entry.wings) then return end
+    local wi = B.WingHere(inst, entry)
+    if wi ~= last then last = wi ns:Fire("PULSE") end
+  end
+  for _, ev in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }) do
+    ns:On(ev, function() C_Timer.After(0.5, function() pcall(check) end) end)
+  end
+  local function seen(unit)
+    if not B.curInstName then return end
+    if UnitIsPlayer and ns.S(UnitIsPlayer, unit) then return end
+    local nm = ns.S(UnitName, unit)
+    if type(nm) == "string" and not ns.isSecret(nm) then pcall(B.NoteMob, nm) end
+  end
+  ns:On("NAME_PLATE_UNIT_ADDED", function(unit) seen(unit) end)
+  ns:On("PLAYER_TARGET_CHANGED", function() seen("target") end)
+end

@@ -38,7 +38,7 @@ check("popup has an × and can be dragged", LA.eval('ChillanBossCard.close:IsSho
 LA.execute('ChillanBossCard.close:Click()')
 check("× closes it", LA.eval('ChillanBossCard:IsShown()') == False)
 # tiles
-LA.execute('ADDON_NS.Extras:CurrentRun().start = ADDON_NS.Now() - 700')
+LA.execute('local r = ADDON_NS.Extras:CurrentRun() r.start = ADDON_NS.Now() - 700 r.firstPull = r.start')
 v, sub = LA.eval('(function() for _, d in ipairs(ADDON_NS.Tiles.DEFS) do if d.key == "runtime" then return d.get() end end end)()')[:2] if False else (None, None)
 rt = LA.eval('(function() for _, d in ipairs(ADDON_NS.Tiles.DEFS) do if d.key == "runtime" then local a, b = d.get() return a .. "|" .. tostring(b) end end end)()')
 check("run time tile mm:ss " + str(rt), rt.startswith("11:40|"))

@@ -184,6 +184,8 @@ for _, d in ipairs({
   { key = "runtime", name = "Run time (vs gang best)", get = function()
     local r = P():Run()
     if not r then return "–", "run time" end
+    -- (1.4.91) the clock starts at the first pull after zoning in
+    if not r.firstPull and not r.endAt then return "0:00", "starts at the first pull" end
     local ahead, best, el = P():RunPace(r)
     local s = math.max(0, math.floor(el or 0))
     local clock = s >= 3600 and string.format("%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) or string.format("%d:%02d", s / 60, s % 60)
@@ -261,7 +263,7 @@ for _, d in ipairs({
     local v = P():LootValue(pr)
     if v <= 0 then return "–", "loot value" end
     -- (1.4.84) and per hour, once the run is 5 minutes old
-    local el = r and ((r.endAt or ns.Now()) - r.start) or 0
+    local el = r and ((r.endAt or ns.Now()) - ns.Extras.RunFrom(r)) or 0
     if el >= 300 then
       local gh = math.floor(v / el * 3600 / 10000)
       if gh >= 1 then return goldText(v), "loot · " .. gh .. "g/h" end

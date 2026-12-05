@@ -982,7 +982,7 @@ function P:RunPace(r)
   local n, total = B:Count(r.name, r.killed)
   local _, wing = B:For(r.name, r.killed, true)
   local best = (wing and ns.Extras:BestFor(r.name .. " · " .. wing, "DUNGEON")) or ns.Extras:BestFor(r.name, "DUNGEON")
-  local el = (r.endAt or now()) - r.start
+  local el = (r.endAt or now()) - ((ns.Extras and ns.Extras.RunFrom) and ns.Extras.RunFrom(r) or r.start)
   if not best then return nil, nil, el end
   if not (total and total > 0 and n > 0) then return nil, best, el end
   return math.floor(best * n / total - el), best, el
