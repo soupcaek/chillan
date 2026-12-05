@@ -1,0 +1,78 @@
+# 1.4.91: Market shopping lists – named lists, a recipe's mats × crafts, need/have/buy, the price
+# guard, and buying one click per step (quote, then pay)
+exec(open("sim_marketwin.py").read().split("LA.execute('FIRE(\"AUCTION_HOUSE_SHOW\")')")[0])
+fails = []
+def check(label, ok):
+    print(("ok  " if ok else "FAIL") + " " + label)
+    if not ok: fails.append(label)
+LA.execute(r'''
+BAG = { { itemID = 7001, stackCount = 3, hyperlink = "|cffffffff|Hitem:7001|h[Thorium Bar]|h|r", iconFileID = 1, quality = 1 } }
+COMMOD, VENDOR, LIST = { [7001] = true, [7002] = true, [7003] = true }, { [7001] = 1, [7002] = 1, [7003] = 1 }, {}
+LIST[7001] = { { unitPrice = 12000, quantity = 30, numOwnerItems = 0, auctionID = 1 } }                    -- 1g20 each
+LIST[7002] = { { unitPrice = 40000, quantity = 2, numOwnerItems = 0, auctionID = 2 }, { unitPrice = 45000, quantity = 10, numOwnerItems = 0, auctionID = 3 } }
+LIST[7003] = { { unitPrice = 900000, quantity = 5, numOwnerItems = 0, auctionID = 4 } }                    -- 90g: silly
+ADDON_NS.Market:Set(7001, 12000, time(), "x") ADDON_NS.Market:Set(7002, 41000, time(), "x") ADDON_NS.Market:Set(7003, 200000, time(), "x")
+C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end
+NAMES = { [7001] = "Thorium Bar", [7002] = "Arcanite Bar", [7003] = "Blue Sapphire", [7100] = "Lionheart Helm" }
+C_Item.GetItemInfo = function(id) return NAMES[id], nil, 1, 1, 1, "", "", 20, "", 1, 1 end
+C_TradeSkillUI = C_TradeSkillUI or {}
+C_TradeSkillUI.GetRecipeSchematic = function(rid) if rid == 555 then return { name = "Lionheart Helm", outputItemID = 7100,
+  reagentSlotSchematics = { { required = true, quantityRequired = 10, reagents = { { itemID = 7001 } } },
+    { required = true, quantityRequired = 3, reagents = { { itemID = 7002 } } },
+    { required = true, quantityRequired = 1, reagents = { { itemID = 7003 } } },
+    { required = false, quantityRequired = 1, reagents = { { itemID = 9999 } } } } } end end
+''')
+LA.execute('FIRE("AUCTION_HOUSE_SHOW")'); run(2)
+for _ in range(6): LA.execute('ANSWER()'); run(1)
+# a gang member knows the recipe
+other = LA.eval('(function() for pid in pairs(ADDON_NS.db.people) do if pid ~= ADDON_NS.pid then return pid end end end)()')
+LA.execute('local p = ADDON_NS.db.people[%r] p.recipes = { Blacksmithing = { 555 } }' % other)
+hits = LA.eval('(function() local h = ADDON_NS.Shop.FindRecipes("lionh") return #h .. "|" .. (h[1] and h[1].name or "-") end)()')
+check("find the gang's recipe by part of its name (%s)" % hits, hits == "1|Lionheart Helm")
+LA.execute('ADDON_NS.SHOPL = ADDON_NS.Shop.AddRecipe(555, 1, %r)' % other)
+n = LA.eval('#ADDON_NS.SHOPL.items')
+check("its 3 required mats on a list of its own (optional one left out) (%s)" % n, n == 3)
+# prices: ask and answer
+LA.execute('ADDON_NS.Shop.Check(ADDON_NS.SHOPL)'); run(1)
+for _ in range(12): LA.execute('ANSWER()'); run(3)
+print('  busy/sent', LA.eval('select(2, ADDON_NS.AH.Busy())'), LA.eval('table.concat(SENT, ",")'))
+rows = LA.eval('''(function() local o = {} for _, r in ipairs(ADDON_NS.Shop.Rows(ADDON_NS.SHOPL)) do o[#o+1] = r.id .. ":" .. r.need .. "/" .. r.have .. "/" .. r.buy .. "/" .. r.state .. "/" .. tostring(r.cost) end return table.concat(o, " ") end)()''')
+print("  rows:", rows)
+check("Thorium: need 10, have 3 (bags), buy 7 at 1g20 = 8g40", "7001:10/3/7/priced/84000" in rows)
+check("Arcanite: 3 = 2 at 4g + 1 at 4g50 = 12g50", "7002:3/0/3/priced/125000" in rows)
+check("Blue Sapphire at 4.5x its usual price: skipped by the guard", "7003:1/0/1/guard" in rows)
+t = LA.eval('(function() local t = ADDON_NS.Shop.Totals(ADDON_NS.SHOPL) return t.buy .. "|" .. t.n .. "|" .. t.saved end)()')
+check("to buy 20g90 (guard left out), 2 rows, your 3 bars save 3g60 (%s)" % t, t == "209000|2|36000")
+# two crafts
+LA.execute('ADDON_NS.Shop.SetCrafts(ADDON_NS.SHOPL, 2)')
+r2 = LA.eval('(function() local r = ADDON_NS.Shop.Rows(ADDON_NS.SHOPL)[1] return r.need .. "/" .. r.buy end)()')
+check("2 crafts: Thorium need 20, buy 17 (%s)" % r2, r2 == "20/17")
+LA.execute('ADDON_NS.Shop.SetCrafts(ADDON_NS.SHOPL, 1)')
+# leave Thorium out: Buy selected goes to Arcanite; Buy all to Thorium
+LA.execute('ADDON_NS.Shop.Toggle(ADDON_NS.SHOPL, 7001)')
+check("Buy selected skips the left-out row", LA.eval('ADDON_NS.Shop.Next(ADDON_NS.SHOPL, true).id') == 7002)
+check("Buy all still takes it", LA.eval('ADDON_NS.Shop.Next(ADDON_NS.SHOPL, false).id') == 7001)
+# one click: the price; the next click: pay
+LA.execute('QUOTE, CONFIRMED = nil, nil')
+s1 = LA.eval('(ADDON_NS.Shop.Step(ADDON_NS.SHOPL, true))')
+check("first click asks the price for 3 Arcanite (%s)" % s1, s1 == "quote" and LA.eval('QUOTE and QUOTE[1] == 7002 and QUOTE[2] == 3'))
+check("nothing paid yet", LA.eval('CONFIRMED == nil'))
+LA.execute('FIRE("COMMODITY_PRICE_UPDATED", 41666, 125000)'); run(0.5)
+s2 = LA.eval('(ADDON_NS.Shop.Step(ADDON_NS.SHOPL, true))')
+check("second click pays (%s)" % s2, s2 == "confirm" and LA.eval('CONFIRMED and CONFIRMED[1] == 7002'))
+LA.execute('FIRE("COMMODITY_PURCHASE_SUCCEEDED")'); run(1)
+# a plain list with an item added by hand
+LA.execute('local l = ADDON_NS.Shop.New("Flask farm") ADDON_NS.Shop.AddItem(l, 7002, 4) ADDON_NS.FLASK = l')
+check("named lists: 2", LA.eval('#ADDON_NS.Shop.Lists()') == 2)
+check("a plain list counts no crafts", LA.eval('ADDON_NS.Shop.Rows(ADDON_NS.FLASK)[1].need') == 4)
+# the tab draws
+LA.execute('ADDON_NS.MarketWin:Show(3)'); run(1)
+check("Shopping is tab 3 and draws", LA.eval('ADDON_NS.MarketWin.shopL ~= nil and ADDON_NS.MarketWin.pages[3]:IsShown()') == True)
+LA.execute('ADDON_NS.Shop.SetCur(1) ADDON_NS.MarketWin:DrawShopping()')
+lbl = LA.eval('ADDON_NS.MarketWin.shopL.buySel.label:GetText()')
+check("Buy selected button counts the checked rows (%s)" % lbl, lbl.startswith("Buy selected"))
+LA.execute('ADDON_NS.MarketWin:Show(5)'); run(1)
+check("Item Tracker moved to tab 5", LA.eval('ADDON_NS.MarketWin.pages[5]:IsShown()') == True)
+errors(A, "shop")
+print("FAILS:", fails) if fails else print("OK shopping lists")
+assert not fails

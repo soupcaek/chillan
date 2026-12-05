@@ -123,7 +123,7 @@ LA.execute('''OWNED = {
   { auctionID = 102, itemKey = { itemID = 6000, itemLevel = 20, itemSuffix = 0 }, quantity = 1, buyoutAmount = 29000, status = 0, timeLeftSeconds = 30000 },
   { auctionID = 103, itemKey = { itemID = 3858, itemLevel = 0, itemSuffix = 0 }, quantity = 4, buyoutAmount = 6000, status = 1, timeLeftSeconds = 3000 } }
 FIRE("OWNED_AUCTIONS_UPDATED")
-ADDON_NS.MarketWin:Show(3)''')
+ADDON_NS.MarketWin:Show(4)''')
 for _ in range(5):
     LA.execute('if SENT[#SENT] then ANSWER() end'); run(2)
 st = LA.eval('(function() local o = {} for _, x in ipairs(ADDON_NS.AH.owned) do o[#o+1] = x.itemID .. ":" .. tostring((ADDON_NS.AH.Status(x))) end return table.concat(o, ", ") end)()')
@@ -140,7 +140,7 @@ print("cancelled:", LA.eval('CANCELS[1]'))
 assert LA.eval('CANCELS[1]') == 101
 
 # ---- Item Tracker: add by link with an alert, check, the alert fires, buy the cheapest
-LA.execute('''ADDON_NS.MarketWin:Show(4)
+LA.execute('''ADDON_NS.MarketWin:Show(5)
 local s = ADDON_NS.MarketWin.shopP
 s.add:SetText("|cffffffff|Hitem:1251|h[Linen Bandage]|h|r"); s.max:SetText("1.1s")
 ADDON_NS.MarketWin:DoShopAdd()''')
@@ -155,7 +155,7 @@ LA.execute('ADDON_NS.AH.Drop()')
 # ---- Gang: A shares, B sees A on the boards
 LA.execute('ADDON_NS.AH.Share()'); run(10)
 print("B got A's market stats:", LB.eval('(function() for pid, p in pairs(ADDON_NS.db.people) do if p.mk then return p.mk.w.g .. "c, " .. p.mk.w.p .. " posts, top " .. tostring(p.mk.tops[1] and p.mk.tops[1].id) end end end)()'))
-LB.execute('ADDON_NS.MarketWin:Create(); ADDON_NS.MarketWin.frame:Show(); ADDON_NS.MarketWin:Show(5)')
+LB.execute('ADDON_NS.MarketWin:Create(); ADDON_NS.MarketWin.frame:Show(); ADDON_NS.MarketWin:Show(6)')
 rows = LB.eval('(function() local o = {} for _, r in ipairs(ADDON_NS.MarketWin:GangRows(1)) do o[#o+1] = r.name .. "=" .. r.x.g end return table.concat(o, ", ") end)()')
 print("B gang rows:", rows, "| first gold board:", LB.eval('ADDON_NS.MarketWin.gangP.boards[1].rows[1].who:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")'))
 assert "22800" in rows
@@ -183,7 +183,7 @@ SlashCmdList.CHILLAN("price |cffffffff|Hitem:9999|h[Thing]|h|r")''')
 print("price tab:", LA.eval('ADDON_NS.MarketWin.tab'), "| item:", LA.eval('ADDON_NS.MarketWin.buyP.sel and ADDON_NS.MarketWin.buyP.sel.itemID'), "| delta:", LA.eval('ADDON_NS.MarketWin.buyP.chart.delta:GetText()'))
 assert LA.eval('ADDON_NS.MarketWin.buyP.sel.itemID') == 9999 and LA.eval('ADDON_NS.MarketWin.tab') == 2
 # the wishlist graph
-LA.execute('ADDON_NS.AH.ShopAdd(9999); ADDON_NS.MarketWin.shopP.selId = 9999; ADDON_NS.MarketWin:Show(4)')
+LA.execute('ADDON_NS.AH.ShopAdd(9999); ADDON_NS.MarketWin.shopP.selId = 9999; ADDON_NS.MarketWin:Show(5)')
 print("wishlist graph:", LA.eval('ADDON_NS.MarketWin.shopP.graphP.title:GetText()'), "|", LA.eval('ADDON_NS.MarketWin.shopP.side[3]:GetText()'))
 errors(A, "A-end")
 # (1.4.76) the graph's axes: price labels and day labels drawn
