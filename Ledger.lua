@@ -353,7 +353,7 @@ local function online()
   local out = {}
   for pid, p in pairs(ns.db.people or {}) do
     if pid ~= ns.pid and ns:IsOnline(p) then
-      local t = ns.WhisperName and ns.WhisperName(p)
+      local t = ns.RouteTo and ns.RouteTo(p)
       if t then out[#out + 1] = t end
     end
   end

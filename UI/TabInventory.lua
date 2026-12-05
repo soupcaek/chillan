@@ -72,7 +72,20 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
   local function charChip(i)
     local b = charChips[i]
     if not b then
-      b = UI.Button(tab, 0, 24, "", "nav", function(self) st.key = self.key tab:AskIfNeeded() tab:Refresh() end)
+      b = UI.Button(tab, 0, 24, "", "nav", function(self, button)
+        if button == "RightButton" then
+          -- (1.5.1) a deleted alt can be removed (logging in on it brings it back)
+          if self.you then return end
+          UI.Menu(self, { { text = "Remove " .. (self.name or "this character") .. " (deleted character)", func = function()
+            INV.Remove(self.key)
+            if st.key == self.key then st.key = nil end
+            tab:Refresh()
+          end } })
+          return
+        end
+        st.key = self.key tab:AskIfNeeded() tab:Refresh()
+      end)
+      b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
       charChips[i] = b
     end
     return b
@@ -551,6 +564,10 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
       local note = pe.you and "" or (pe.shares and "  |cff8B919Ashares bags|r" or "  |cff8B919Agear only|r")
       items[#items + 1] = { text = (pe.you and "You" or pe.label) .. note, func = function() tab:PickPerson(pe.pid) end }
     end
+    local n = INV.HiddenCount(st.person)
+    if n > 0 then
+      items[#items + 1] = { text = "|cff8B919ABring back " .. n .. (n == 1 and " removed character" or " removed characters") .. "|r", func = function() INV.Unhide(st.person) tab:Refresh() end }
+    end
     UI.Menu(anchor, items, true)
   end
 
@@ -578,7 +595,7 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
     local cx = PAD + 84
     for i, ch in ipairs(chars) do
       local b = charChip(i)
-      b.key = ch.key
+      b.key, b.name, b.you = ch.key, ch.label, ch.you
       local txt = ch.label .. (ch.level and ("  " .. ch.level) or "")
       b.label:SetText(ch.has and ("|cff" .. classHex(ch.class) .. ch.label .. "|r" .. (ch.level and ("  |cff8B919A" .. ch.level .. "|r") or "")) or ns.Colorize(txt, C.dim))
       b:SetWidth(math.ceil(b.label:GetStringWidth()) + 22)
@@ -586,7 +603,9 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
       b:SetPoint("LEFT", tab, "TOPLEFT", cx, -62)
       b:SetStyle(ch.key == st.key and "mkOn" or "nav")
       b:Show()
-      b.tooltip = ch.has and nil or (ch.own and "Log in on this character once to see it" or "Nothing shared for this character yet")
+      b.tooltip = (ch.has and "" or (ch.own and "Log in on this character once to see it.\n" or "Nothing shared for this character yet.\n"))
+        .. (ch.you and "" or "Right-click to remove a deleted character.")
+      if b.tooltip == "" then b.tooltip = nil end
       cx = cx + b:GetWidth() + 6
     end
     for i = #chars + 1, #charChips do charChips[i]:Hide() end

@@ -29,8 +29,8 @@ check("the bank after opening it: 24 slots", LA.eval('ADDON_NS.Inventory.store()
 # an alt seen earlier
 LA.execute('ADDON_NS.Inventory.store()["Soup-Realm"] = { class = "HUNTER", level = 60, at = 1, bags = { { name = "Backpack", n = 16, s = { [3] = { i = 13468, c = 2, q = 2 } } } } }')
 ev = LA.eval('(function() local e = ADDON_NS.Inventory.Everywhere()[13468] local o = {} for _, p in ipairs(e) do o[#o+1] = p.label .. ":" .. p.bags .. "/" .. p.bank end table.sort(o) return table.concat(o, " ") end)()')
-myShort = me.split("-")[0]
-check("Black Lotus on all characters: you 6 in bags + 2 in bank, Soup 2 (%s)" % ev, ev == "%s:6/2 Soup:2/0" % myShort if myShort < "Soup" else ev == "Soup:2/0 %s:6/2" % myShort)
+myShort = me.replace("-", " ")
+check("Black Lotus on all characters: you 6 in bags + 2 in bank, Soup 2 (%s)" % ev, ev == "%s:6/2 Soup Realm:2/0" % myShort if myShort < "Soup" else ev == "Soup Realm:2/0 %s:6/2" % myShort)
 check("filters: Thunderfury is Gear, the potion Consumables, Lotus Trade goods",
       LA.eval('ADDON_NS.Inventory.Group({ i = 19019, q = 5 })') == "Gear" and LA.eval('ADDON_NS.Inventory.Group({ i = 13446, q = 1 })') == "Consumables" and LA.eval('ADDON_NS.Inventory.Group({ i = 13468, q = 2 })') == "Trade goods")
 LA.execute('ADDON_NS.Inventory.ToggleFav(13468)')
@@ -51,7 +51,7 @@ check("B's picker: its own character, then A shared (%s)" % chars, chars.endswit
 # (1.5.1) alts: B asks for A's list of characters, then Soup's bags by name
 LB.execute('ADDON_NS.Inventory:Ask(%r, "index")' % aPid); run(10)
 idx = LB.eval('(function() local o = {} for _, c in ipairs(ADDON_NS.Inventory.CharsOf(%r)) do o[#o+1] = c.label .. ":" .. tostring(c.level) end table.sort(o) return table.concat(o, ",") end)()' % aPid)
-check("B knows A's characters by name, Soup 60 among them (%s)" % idx, "Soup:60" in idx)
+check("B knows A's characters by name, Soup 60 among them (%s)" % idx, "Soup Realm:60" in idx)
 LB.execute('ADDON_NS.Inventory:Ask(%r, "bags", "Soup-Realm") ADDON_NS.Inventory:Ask(%r, "gear", "%s")' % (aPid, aPid, me)); run(15)
 soup = LB.eval('(function() local r = ADDON_NS.Inventory.Get("g:%s:Soup-Realm") return r and r.bags and (r.bags[1].s[3].i .. "x" .. r.bags[1].s[3].c) or "-" end)()' % aPid)
 check("Soup's bags come over on their own, kept apart from A's main (%s)" % soup, soup == "13468x2")
@@ -77,6 +77,16 @@ chips = LB.eval('(function() local o = {} for _, b in ipairs(%s.charChips) do if
 check("a chip per character of A, Soup among them (%s)" % chips, "Soup-Realm" in chips)
 LB.execute('(function() for _, b in ipairs(%s.charChips) do if b.key and b.key:find("Soup") then b:Click() end end end)()' % tb)
 check("clicking Soup's chip shows Soup", "Soup-Realm" in LB.eval(tb + '.st.key'))
+# (1.5.1) removing a deleted alt, and bringing it back
+LB.execute('ADDON_NS.Inventory.Remove("g:%s:Soup-Realm")' % aPid)
+gone = LB.eval('(function() for _, c in ipairs(ADDON_NS.Inventory.CharsOf(%r)) do if c.char == "Soup-Realm" then return false end end return true end)()' % aPid)
+check("a removed character is gone from the chips", gone == True)
+check("the menu can bring it back", LB.eval('ADDON_NS.Inventory.HiddenCount(%r)' % aPid) == 1)
+LB.execute('ADDON_NS.Inventory.Unhide(%r)' % aPid)
+check("names shown in full: Soup Realm", LB.eval('ADDON_NS.Inventory.Pretty("Soup-Realm")') == "Soup Realm")
+LA.execute('ADDON_NS.Inventory.Remove("c:Soup-Realm")')
+check("your own removed alt goes from your store", LA.eval('ADDON_NS.Inventory.store()["Soup-Realm"] == nil'))
+check("asking goes by the best route", LB.eval('ADDON_NS.RouteTo(ADDON_NS:GetPerson(%r)) ~= nil' % aPid))
 check("no restart warning in a dev build", LA.eval('ADDON_NS.NeedsRestart()') == False)
 LA.execute('ADDON_NS.BUILT, OLDV = "1.5.1", ADDON_NS.VERSION ADDON_NS.VERSION = "1.4.90"')
 check("files newer than the .toc: restart needed", LA.eval('ADDON_NS.NeedsRestart()') == True)

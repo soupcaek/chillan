@@ -325,6 +325,13 @@ function Comm:TargetFor(p)
   return self:BestRoute(list, t) or fallback
 end
 
+-- (1.5.1) the way to reach one friend directly: the best route Chillan knows (Battle.net, the name the
+-- game gave us), else the whisper name
+function ns.RouteTo(p)
+  if not p then return nil end
+  return (Comm.TargetFor and Comm:TargetFor(p)) or ns.WhisperName(p)
+end
+
 -- Vennen er online, men vi har ikke hørt ham på kanalen nylig (f.eks. annen layer)
 Comm.CHAN_FRESH = 45
 Comm.ONLINE_WINDOW = 120

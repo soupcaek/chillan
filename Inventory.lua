@@ -70,6 +70,7 @@ end
 function INV:ScanBags()
   local c = store()
   local name = me()
+  if ns.db.invHide then ns.db.invHide["c:" .. name] = nil end
   c[name] = c[name] or {}
   local r = c[name]
   local bags = read(bagList(), "bags")
@@ -145,7 +146,30 @@ local function gangRec(pid, create)
   return g
 end
 INV.GangRec = gangRec
-local function short(full) return (full or "?"):match("^([^%-]+)") or full or "?" end
+-- Forever names are "First-Last" (no realm): shown as "First Last"
+local function short(full) return ((full or "?"):gsub("%-", " ")) end
+INV.Pretty = short
+-- (1.5.1) characters you removed (deleted alts): "c:Full" or "g:pid:Full"
+local function hidden(key) return ns.db.invHide and ns.db.invHide[key] or false end
+function INV.Remove(key)
+  ns.db.invHide = ns.db.invHide or {}
+  ns.db.invHide[key] = true
+  local kind, id, full = INV.Resolve(key)
+  if kind == "c" then store()[id] = nil
+  elseif kind == "g" then local g = ns.db.invGang and ns.db.invGang[id] if g and g.chars then g.chars[full] = nil end end
+  ns:Fire("INVENTORY")
+end
+function INV.HiddenCount(who)
+  local n = 0
+  local pre = (who == "me" or not who) and "c:" or ("g:" .. who .. ":")
+  for k in pairs(ns.db.invHide or {}) do if k:sub(1, #pre) == pre then n = n + 1 end end
+  return n
+end
+function INV.Unhide(who)
+  local pre = (who == "me" or not who) and "c:" or ("g:" .. who .. ":")
+  for k in pairs(ns.db.invHide or {}) do if k:sub(1, #pre) == pre then ns.db.invHide[k] = nil end end
+  ns:Fire("INVENTORY")
+end
 local function current(p) return p and ((p.live and p.live.char) or p.main) end
 
 -- the people in the picker: you first, then the gang (anyone with gear, shared bags, or online)
@@ -171,7 +195,7 @@ function INV.CharsOf(who)
     local mine = me()
     if not store()[mine] then pcall(INV.ScanBags, INV) end
     local function add(full, class, level)
-      if seen[full] then return end
+      if seen[full] or (full ~= mine and hidden("c:" .. full)) then return end
       seen[full] = true
       local r = store()[full]
       out[#out + 1] = { key = "c:" .. full, char = full, label = short(full), class = (r and r.class) or class, level = (r and r.level) or level,
@@ -187,7 +211,7 @@ function INV.CharsOf(who)
     local g = gangRec(pid)
     local cur = current(p)
     local function add(full, class, level)
-      if not full or seen[full] then return end
+      if not full or seen[full] or hidden("g:" .. pid .. ":" .. full) then return end
       seen[full] = true
       local c = g and g.chars[full]
       local live = full == (p and (p.gearChar or cur)) and p.gear
@@ -324,7 +348,7 @@ end
 local function chunks(s)
   local out, cur = {}, ""
   for piece in s:gmatch("[^,;]+[,;]?") do
-    if #cur + #piece > 200 and cur ~= "" then out[#out + 1] = cur cur = "" end
+    if #cur + #piece > 140 and cur ~= "" then out[#out + 1] = cur cur = "" end
     cur = cur .. piece
   end
   if cur ~= "" or #out == 0 then out[#out + 1] = cur end
@@ -334,7 +358,7 @@ end
 -- kind: "index" (the list of their characters), "bags", "bank" or "gear"; char: which character
 function INV:Ask(pid, kind, char)
   local p = ns:GetPerson(pid)
-  local t = p and ns.WhisperName and ns.WhisperName(p)
+  local t = p and ns.RouteTo(p)
   if not t or not ns:IsOnline(p) then return false end
   Comm:SendTo(t, Comm:Build("IQ", ns.pid, kind or "bags", char or ""), 3)
   return true
@@ -366,7 +390,7 @@ Comm:Handle("IQ", function(f, sender)
     table.sort(items)
     local cur, parts = "", {}
     for _, it in ipairs(items) do
-      if #cur + #it > 200 and cur ~= "" then parts[#parts + 1] = cur cur = "" end
+      if #cur + #it > 160 and cur ~= "" then parts[#parts + 1] = cur cur = "" end
       cur = cur .. (cur ~= "" and "," or "") .. it
     end
     if cur ~= "" then parts[#parts + 1] = cur end
