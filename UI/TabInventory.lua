@@ -8,7 +8,7 @@ local PAD, SLOT, SGAP, PER_ROW, BAG_GAP = 16, 36, 5, 8, 36
 local GOLD = "E0B04F"
 local GEAR_W, GS = 340, 34          -- (1.4.91) the character view's width and its slot size
 local GREEN, RED = "5FCB8A", "E06B6B"
-local LEFT_COL = { 1, 2, 3, 15, 5, 9 }
+local LEFT_COL = { 1, 2, 3, 15, 5, 4, 19, 9 }
 local RIGHT_COL = { 10, 6, 7, 8, 11, 12, 13, 14 }
 local WEAPONS = { 16, 17, 18 }
 local CLASS_ICON = { WARRIOR = "Warrior", MAGE = "Mage", ROGUE = "Rogue", DRUID = "Druid", HUNTER = "Hunter",
@@ -200,8 +200,23 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
   gp:SetPoint("BOTTOMLEFT", PAD, 30)
   gp:SetWidth(GEAR_W)
   tab.gear = gp
-  local body = gp.body
   local BW = GEAR_W - 24
+  -- (1.4.91) the panel scrolls when the window is too short for it (6 px margins keep the "!" marks unclipped)
+  local gsf = CreateFrame("ScrollFrame", nil, gp)
+  gsf:SetPoint("TOPLEFT", gp.body, "TOPLEFT", -6, 4)
+  gsf:SetPoint("BOTTOMRIGHT", gp.body, "BOTTOMRIGHT", 6, -4)
+  local inner = CreateFrame("Frame", nil, gsf)
+  inner:SetSize(BW + 12, 600)
+  gsf:SetScrollChild(inner)
+  local body = CreateFrame("Frame", nil, inner)
+  body:SetPoint("TOPLEFT", 6, -6)
+  body:SetSize(BW, 590)
+  gsf:EnableMouseWheel(true)
+  gsf:SetScript("OnMouseWheel", function(self, d)
+    local max = math.max(0, inner:GetHeight() - self:GetHeight())
+    self:SetVerticalScroll(math.min(max, math.max(0, self:GetVerticalScroll() - d * 40)))
+  end)
+  tab.gearScroll, tab.gearInner = gsf, inner
   local function gearSlot(mirror)
     local b = CreateFrame("Button", nil, body)
     b:SetSize(GS, GS)
@@ -258,10 +273,9 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
     return b
   end
   local gslots = {}
-  local leftGap = (8 * GS + 7 * 8 - #LEFT_COL * GS) / (#LEFT_COL - 1)
   for i, slot in ipairs(LEFT_COL) do
     local b = gearSlot(false)
-    b:SetPoint("TOPLEFT", 0, -math.floor((i - 1) * (GS + leftGap) + 0.5))
+    b:SetPoint("TOPLEFT", 0, -(i - 1) * (GS + 8))
     gslots[slot] = b
   end
   for i, slot in ipairs(RIGHT_COL) do
@@ -270,10 +284,11 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
     gslots[slot] = b
   end
   local colH = 8 * GS + 7 * 8
-  local wx = math.floor((BW - (3 * (GS + 32) + 2 * 18)) / 2)
+  local WSTEP = GS + 30
+  local wx = math.floor((BW - 3 * WSTEP + 24) / 2)
   for i, slot in ipairs(WEAPONS) do
     local b = gearSlot(false)
-    b:SetPoint("TOPLEFT", wx + (i - 1) * (GS + 32 + 18), -(colH + 12))
+    b:SetPoint("TOPLEFT", wx + (i - 1) * WSTEP, -(colH + 10))
     gslots[slot] = b
   end
   tab.gslots = gslots
@@ -281,10 +296,10 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
   -- the middle: your model, or the class crest
   local mid = CreateFrame("Frame", nil, body)
   mid:SetPoint("TOP", body, "TOPLEFT", BW / 2, 0)
-  mid:SetSize(BW - 2 * (GS + 40), colH)
+  mid:SetSize(BW - 2 * (GS + 30), colH)
   local model = CreateFrame("PlayerModel", nil, mid)
   model:SetPoint("TOP", 0, 0)
-  model:SetSize(BW - 2 * (GS + 40), 180)
+  model:SetSize(BW - 2 * (GS + 30), 250)
   tab.model = model
   local crest = CreateFrame("Frame", nil, mid)
   crest:SetSize(78, 78)
@@ -300,11 +315,11 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
   crest.ring:SetAllPoints()
   crest.ring:SetTexture(ns.TEX .. "PortraitRing")
   tab.crest = crest
-  local gName = UI.Text(mid, 15, "bold", C.text)
-  local gSub = UI.Text(mid, 11, nil, C.muted)
-  local gAvg = UI.Text(mid, 24, "bold", C.text)
+  local gName = UI.Text(mid, 13, "bold", C.text)
+  local gSub = UI.Text(mid, 10, nil, C.muted)
+  local gAvg = UI.Text(mid, 17, "bold", C.text)
   local gAvgL = UI.Text(mid, 10, nil, C.muted)
-  local gVs = UI.Text(mid, 11, nil, C.muted)
+  local gVs = UI.Text(mid, 10, nil, C.muted)
   local gNote = UI.Text(mid, 11, nil, C.dim)
   for _, t in ipairs({ gName, gSub, gAvg, gAvgL, gVs, gNote }) do t:SetJustifyH("CENTER") t:SetWidth(mid:GetWidth()) t:SetWordWrap(false) end
   gNote:SetWordWrap(true)
@@ -312,7 +327,7 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
   tab.gAvg, tab.gVs, tab.gName = gAvg, gVs, gName
 
   -- below the weapons: sets, then the summary line
-  local setY = colH + 12 + GS + 16
+  local setY = colH + 10 + GS + 14
   local sline = body:CreateTexture(nil, "ARTWORK")
   sline:SetColorTexture(hex("26243A"))
   sline:SetPoint("TOPLEFT", 0, -setY) sline:SetPoint("TOPRIGHT", body, "TOPLEFT", BW, -setY)
@@ -335,7 +350,6 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
     setRows[i] = r
   end
   local summary = UI.Text(body, 11, nil, C.muted)
-  summary:SetPoint("BOTTOMLEFT", 0, 0)
   summary:SetWidth(BW) summary:SetJustifyH("LEFT") summary:SetWordWrap(false)
   tab.gSummary, tab.setRows = summary, setRows
 
@@ -384,7 +398,7 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
       b.lvl:SetText(lv and tostring(lv) or "")
       b.lvl:SetTextColor(hex(c and qcol(q) or C.text))
       local dir
-      if not you and lv then
+      if not you and lv and slot ~= 4 and slot ~= 19 then
         local m = G.Level(mine[slot])
         if m and lv > m then dir = 1 elseif m and lv < m then dir = -1 elseif not mine[slot] then dir = 1 end
       end
@@ -403,7 +417,7 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
     crest:SetShown(not you)
     if you then
       pcall(model.SetUnit, model, "player")
-      gName:SetPoint("TOP", 0, -186)
+      gName:SetPoint("TOP", 0, -250)
     else
       local nm = cur and cur.class and CLASS_ICON[cur.class]
       crest.face:SetTexture(nm and ("Interface\\Icons\\ClassIcon_" .. nm) or 134400)
@@ -411,9 +425,9 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
       gName:SetPoint("TOP", 0, -102)
     end
     gSub:SetPoint("TOP", gName, "BOTTOM", 0, -3)
-    gAvg:SetPoint("TOP", gSub, "BOTTOM", 0, -12)
-    gAvgL:SetPoint("TOP", gAvg, "BOTTOM", 0, -2)
-    gVs:SetPoint("TOP", gAvgL, "BOTTOM", 0, -3)
+    gAvg:SetPoint("TOP", gSub, "BOTTOM", 0, you and -4 or -12)
+    gAvgL:SetPoint("TOP", gAvg, "BOTTOM", 0, -1)
+    gVs:SetPoint("TOP", gAvgL, "BOTTOM", 0, -2)
     gNote:SetPoint("TOP", gVs, "BOTTOM", 0, -10)
     gName:SetText(cur and ("|cff" .. classHex(cur.class) .. cur.label .. "|r") or "")
     local cls = cur and cur.class and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cur.class] or cur.class:lower()) or ""
@@ -452,6 +466,12 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
       end
     end
     setHead:SetText(#sets > 0 and "SETS" or "SETS · NONE WORN")
+    local shown = math.min(#sets, #setRows)
+    local sumY = setY + 26 + shown * 36 + (shown > 0 and 6 or 0)
+    summary:ClearAllPoints()
+    summary:SetPoint("TOPLEFT", 0, -sumY)
+    body:SetHeight(sumY + 18)
+    inner:SetHeight(sumY + 18 + 12)
     -- the summary line
     local bits = {}
     if knowsEnch then

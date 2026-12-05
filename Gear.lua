@@ -43,11 +43,14 @@ function G.Enchant(c)
   return e and tonumber(e) or nil
 end
 
+-- (1.4.91) shirt and tabard: shown in the character view, never sent, never in the average
+G.EXTRA = { 4, 19 }
 function G:Mine()
   local out = {}
   for _, s in ipairs(self.SLOTS) do
     out[s[1]] = compact(ns.S(GetInventoryItemLink, "player", s[1]))
   end
+  for _, slot in ipairs(self.EXTRA) do out[slot] = compact(ns.S(GetInventoryItemLink, "player", slot)) end
   return out
 end
 

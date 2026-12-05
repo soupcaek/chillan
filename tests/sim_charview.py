@@ -56,6 +56,8 @@ s = LA.eval('(function() local g = %s.gearState return tostring(g.you) .. "|" ..
 # avg: 66+66+66+63 + 77*2 (two-hander) = 415 / 6 = 69.2 ; missing: helm (60), hands, legs at 60 -> head 1, hands 10, legs 7 = 3
 check("your view: model, 3 missing enchants (head, hands, legs), avg 69.2 with the two-hander twice, one set (%s)" % s, s == "true|3|69.2|1")
 check("your model shows, the crest doesn't", LA.eval(t + '.model:IsShown()') == True and LA.eval(t + '.crest:IsShown()') == False)
+check("the panel scrolls: content taller than the sets list", LA.eval(t + '.gearInner:GetHeight()') > 450)
+check("shirt and tabard slots exist, not sent on the wire", LA.eval(t + '.gslots[19] ~= nil and ' + t + '.gslots[4] ~= nil') == True)
 check("the helm slot shows 66", LA.eval(t + '.gslots[1].lvl:GetText()') == "66")
 # B looks at A: compare against B's gear; bags greyed
 LB.execute('ADDON_NS.Window:Create() ADDON_NS.Window.frame:Show() ADDON_NS.Window:Select("inventory")'); run(1)
