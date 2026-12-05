@@ -2,6 +2,15 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.5.1", date = "05.12", items = {
+    "Inventory: pick a person at the top, then their characters as chips under it (full names, the one they're on first); greyed chips have nothing to show yet",
+    "Friends' alts by name: their PC sends the list of its characters, and an alt's bags, bank and gear come when you click it",
+    "Right-click a chip to remove a deleted character (the picker can bring removed ones back; logging in on it brings it back too)",
+    "Asking for someone's bags goes the way that reaches them (Battle.net first), so it works on any of their characters; the run ledger too",
+    "\"Sharing is off\" when their PC says so, and a note when a friend's version is too old to share bags",
+    "A warning when Chillan was updated with the game running: WoW needs a full restart for new files (/reload isn't enough)",
+    "Gang: a player's card no longer grows up behind the window",
+    "/chill leak: a 10-minute memory check" } },
   { v = "1.5.0", date = "05.12", items = {
     "New Inventory tab: every character's bags and bank slot by slot, as the game's bag grid or a list sorted by value; favourites (gold border) on top across all characters; search across every character; filters for gear, trade goods, consumables, quest items and junk",
     "Character view beside the bags: your 3D model (a class crest for others), item level per slot and the average, arrows against what you wear, a ! on slots missing an enchant, and the sets you wear with their bonuses",
