@@ -2,6 +2,17 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.5.0", date = "05.12", items = {
+    "New Inventory tab: every character's bags and bank slot by slot, as the game's bag grid or a list sorted by value; favourites (gold border) on top across all characters; search across every character; filters for gear, trade goods, consumables, quest items and junk",
+    "Character view beside the bags: your 3D model (a class crest for others), item level per slot and the average, arrows against what you wear, a ! on slots missing an enchant, and the sets you wear with their bonuses",
+    "See the gang's gear and, if they share (Settings: \"Share my bags and bank with the gang\", off by default), their bags and bank; picking someone online asks them",
+    "Market: new Shopping tab with named lists. Add a recipe (every recipe in the game, enchants too, from Naowh's Professions Data when it's installed) or an item; it counts what your bags and bank already hold and buys the rest a click per step, with a price guard",
+    "Market: every price is asked live from the auction house while it's open, on every tab; the Sell tab fills in by itself",
+    "Market: sales are counted once, whether seen from the auction list, the posted price or the mail",
+    "Gang run ledger: one record per run, merged across everyone's PCs, with clear time and each member's part; runs a PC missed (a crash, a lost save) are fetched from a friend",
+    "The run clock starts at the first pull; dungeon sides (LBRS/UBRS, Strat, DM rooms) are known from where you are before any kill",
+    "Dungeons tab: tiles keep their size and only the number per row changes",
+    "PvP mode: the top just says \"PvP mode\" and the window is narrower; tiles say \"honor\" and \"rep\"" } },
   { v = "1.4.90", date = "04.12", items = {
     "New Dungeons tab: every dungeon as a picture tile, sorted like the game's journal (what fits your level on top, then raids, low level at the bottom); search by dungeon, zone or boss",
     "Click a dungeon for its page: the gang's runs, fastest clear and your best, every boss with the gang's fastest kill, the leaderboard (most runs, fastest clear, fewest and most deaths), run history, dungeon stats and the loot the gang got",
