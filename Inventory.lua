@@ -76,6 +76,8 @@ function INV:ScanBags()
   if bags then r.bags, r.at = bags, ns.Now() end
   local _, cls = ns.S(UnitClass, "player")
   r.class, r.level = cls or r.class, ns.S(UnitLevel, "player") or r.level
+  -- (1.4.91) what this character wears, for the character view on its alts
+  if ns.Gear then r.gear, r.gearAt = ns.Gear:Mine(), ns.Now() end
   local money = GetMoney and ns.S(GetMoney)
   if type(money) == "number" then r.money = money end
   INV.stamp = (INV.stamp or 0) + 1
@@ -103,6 +105,7 @@ end
 ns:On("PLAYER_LOGIN", function() C_Timer.After(5, soon) end)
 ns:On("BAG_UPDATE_DELAYED", soon)
 ns:On("PLAYER_MONEY", soon)
+ns:On("PLAYER_EQUIPMENT_CHANGED", soon)
 ns:On("BANKFRAME_OPENED", function() INV.bankOpen = true soon() end)
 ns:On("BANKFRAME_CLOSED", function() if INV.bankOpen then pcall(INV.ScanBank, INV) end INV.bankOpen = nil ns:Fire("INVENTORY") end)
 ns:On("PLAYER_LOGOUT", function() pcall(INV.ScanBags, INV) end)
@@ -128,10 +131,18 @@ function INV.Characters()
     out[#out + 1] = { key = "c:" .. name, char = name, label = (name:match("^([^%-]+)") or name), own = true, at = r.at, class = r.class, level = r.level, you = name == mine }
   end
   table.sort(out, function(a, b) if a.you ~= b.you then return a.you end return a.label < b.label end)
-  for pid, r in pairs(ns.db.invGang or {}) do
-    local p = ns:GetPerson(pid)
-    if p then out[#out + 1] = { key = "g:" .. pid, pid = pid, label = ns:PersonAlias(p) or ns.ShortName(p.main or "") or "?", at = r.at, class = r.class, level = r.level } end
+  -- the gang: everyone whose gear Chillan knows (bags only from those who share)
+  local gang = {}
+  for pid, p in pairs(ns.db.people or {}) do
+    if pid ~= ns.pid and (p.gear or (ns.db.invGang and ns.db.invGang[pid])) then
+      local r = ns.db.invGang and ns.db.invGang[pid]
+      local c = p.main and p.chars and p.chars[p.main]
+      gang[#gang + 1] = { key = "g:" .. pid, pid = pid, label = ns:PersonAlias(p) or ns.ShortName(p.main or "") or "?",
+        at = r and r.at, class = (r and r.class) or (c and c.class), level = (r and r.level) or (c and c.level), shares = r ~= nil }
+    end
   end
+  table.sort(gang, function(a, b) return a.label < b.label end)
+  for _, g in ipairs(gang) do out[#out + 1] = g end
   return out
 end
 function INV.Get(key)
@@ -277,3 +288,16 @@ Comm:Handle("IR", function(f, sender)
   INV.stamp = (INV.stamp or 0) + 1
   ns:Fire("INVENTORY")
 end)
+
+-- (1.4.91) the gear of a picked character: yours live, an alt's as last seen, a gang member's as shared
+function INV.GearOf(key)
+  local kind, id = (key or ""):match("^(%a):(.+)$")
+  if kind == "c" then
+    if id == me() and ns.Gear then return ns.Gear:Mine(), ns.Now(), true end
+    local r = store()[id]
+    return r and r.gear, r and r.gearAt, true
+  elseif kind == "g" then
+    local p = ns:GetPerson(id)
+    return p and p.gear, p and p.gearAt, p and p.gearEnch
+  end
+end

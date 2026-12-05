@@ -6,6 +6,13 @@ local UI, C, hex = ns.UI, ns.C, ns.hex
 
 local PAD, SLOT, SGAP, PER_ROW, BAG_GAP = 16, 36, 5, 8, 36
 local GOLD = "E0B04F"
+local GEAR_W, GS = 340, 34          -- (1.4.91) the character view's width and its slot size
+local GREEN, RED = "5FCB8A", "E06B6B"
+local LEFT_COL = { 1, 2, 3, 15, 5, 9 }
+local RIGHT_COL = { 10, 6, 7, 8, 11, 12, 13, 14 }
+local WEAPONS = { 16, 17, 18 }
+local CLASS_ICON = { WARRIOR = "Warrior", MAGE = "Mage", ROGUE = "Rogue", DRUID = "Druid", HUNTER = "Hunter",
+  SHAMAN = "Shaman", PRIEST = "Priest", WARLOCK = "Warlock", PALADIN = "Paladin" }
 local FILTERS = { "All", "Gear", "Trade goods", "Consumables", "Quest", "Junk" }
 
 local function itemName(id)
@@ -71,7 +78,7 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
 
   -- the scrolling area
   local scroll = CreateFrame("ScrollFrame", nil, tab)
-  scroll:SetPoint("TOPLEFT", PAD, -84)
+  scroll:SetPoint("TOPLEFT", PAD + GEAR_W + 12, -84)
   scroll:SetPoint("BOTTOMRIGHT", -PAD, 30)
   local content = CreateFrame("Frame", nil, scroll)
   content:SetSize(600, 400)
@@ -184,21 +191,319 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
   -- rows hold a slot of their own (taken from the pool once); the grid's slots are the rest
   local gridSlots = pool(function() local b = slots:Get() return b end)
 
+  ---------------------------------------------------------------------------
+  -- (1.4.91) the character view: the gear panel left of the bags
+  ---------------------------------------------------------------------------
+  local G = ns.Gear
+  local gp = UI.Section(tab, "Gear")
+  gp:SetPoint("TOPLEFT", PAD, -84)
+  gp:SetPoint("BOTTOMLEFT", PAD, 30)
+  gp:SetWidth(GEAR_W)
+  tab.gear = gp
+  local body = gp.body
+  local BW = GEAR_W - 24
+  local function gearSlot(mirror)
+    local b = CreateFrame("Button", nil, body)
+    b:SetSize(GS, GS)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.bg:SetColorTexture(hex("18171F"))
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 2, -2) b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.edge = {}
+    for i, sp in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 }, { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+      local l = b:CreateTexture(nil, "OVERLAY")
+      l:SetPoint(sp[1]) l:SetPoint(sp[2])
+      if sp[3] then l:SetWidth(sp[3]) else l:SetHeight(sp[4]) end
+      b.edge[i] = l
+    end
+    -- the "!" for a missing enchant, at the slot's lower outer corner
+    b.warn = CreateFrame("Frame", nil, b)
+    b.warn:SetSize(14, 14)
+    b.warn:SetPoint("CENTER", b, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", mirror and -1 or 1, 1)
+    b.warn:SetFrameLevel(b:GetFrameLevel() + 3)
+    b.warn.dot = b.warn:CreateTexture(nil, "ARTWORK")
+    b.warn.dot:SetAllPoints()
+    b.warn.dot:SetTexture(ns.TEX .. "Circle")
+    b.warn.dot:SetVertexColor(hex(GOLD))
+    b.warn.t = UI.Text(b.warn, 10, "bold", "141319", "OVERLAY")
+    b.warn.t:SetPoint("CENTER", 0, 0)
+    b.warn.t:SetText("!")
+    b.lvl = UI.Text(body, 12, "bold", C.text)
+    b.arrow = UI.Icon(body, "Up", 10, GREEN)
+    if mirror then
+      b.lvl:SetPoint("BOTTOMRIGHT", b, "LEFT", -6, 0)
+      b.lvl:SetJustifyH("RIGHT")
+      b.arrow:SetPoint("TOPRIGHT", b, "LEFT", -6, -2)
+    else
+      b.lvl:SetPoint("BOTTOMLEFT", b, "RIGHT", 6, 0)
+      b.lvl:SetJustifyH("LEFT")
+      b.arrow:SetPoint("TOPLEFT", b, "RIGHT", 6, -2)
+    end
+    b:SetScript("OnEnter", function(self)
+      if not self.str then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      pcall(GameTooltip.SetHyperlink, GameTooltip, self.str)
+      if self.missing then GameTooltip:AddLine("No enchant", 0.88, 0.69, 0.31) end
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnClick", function(self)
+      if self.str and IsShiftKeyDown() and ChatEdit_InsertLink then
+        local _, link = G.Link(self.c)
+        if link then ChatEdit_InsertLink(link) end
+      end
+    end)
+    return b
+  end
+  local gslots = {}
+  local leftGap = (8 * GS + 7 * 8 - #LEFT_COL * GS) / (#LEFT_COL - 1)
+  for i, slot in ipairs(LEFT_COL) do
+    local b = gearSlot(false)
+    b:SetPoint("TOPLEFT", 0, -math.floor((i - 1) * (GS + leftGap) + 0.5))
+    gslots[slot] = b
+  end
+  for i, slot in ipairs(RIGHT_COL) do
+    local b = gearSlot(true)
+    b:SetPoint("TOPRIGHT", body, "TOPLEFT", BW, -(i - 1) * (GS + 8))
+    gslots[slot] = b
+  end
+  local colH = 8 * GS + 7 * 8
+  local wx = math.floor((BW - (3 * (GS + 32) + 2 * 18)) / 2)
+  for i, slot in ipairs(WEAPONS) do
+    local b = gearSlot(false)
+    b:SetPoint("TOPLEFT", wx + (i - 1) * (GS + 32 + 18), -(colH + 12))
+    gslots[slot] = b
+  end
+  tab.gslots = gslots
+
+  -- the middle: your model, or the class crest
+  local mid = CreateFrame("Frame", nil, body)
+  mid:SetPoint("TOP", body, "TOPLEFT", BW / 2, 0)
+  mid:SetSize(BW - 2 * (GS + 40), colH)
+  local model = CreateFrame("PlayerModel", nil, mid)
+  model:SetPoint("TOP", 0, 0)
+  model:SetSize(BW - 2 * (GS + 40), 180)
+  tab.model = model
+  local crest = CreateFrame("Frame", nil, mid)
+  crest:SetSize(78, 78)
+  crest:SetPoint("TOP", 0, -14)
+  crest.base = crest:CreateTexture(nil, "BACKGROUND", nil, 1)
+  crest.base:SetPoint("TOPLEFT", 1, -1) crest.base:SetPoint("BOTTOMRIGHT", -1, 1)
+  crest.base:SetTexture(ns.TEX .. "PortraitMask")
+  crest.base:SetVertexColor(hex("211F2B"))
+  crest.face = crest:CreateTexture(nil, "ARTWORK")
+  crest.face:SetPoint("TOPLEFT", 4, -4) crest.face:SetPoint("BOTTOMRIGHT", -4, 4)
+  if crest.face.SetMask then pcall(crest.face.SetMask, crest.face, ns.TEX .. "PortraitMask") end
+  crest.ring = crest:CreateTexture(nil, "OVERLAY", nil, 1)
+  crest.ring:SetAllPoints()
+  crest.ring:SetTexture(ns.TEX .. "PortraitRing")
+  tab.crest = crest
+  local gName = UI.Text(mid, 15, "bold", C.text)
+  local gSub = UI.Text(mid, 11, nil, C.muted)
+  local gAvg = UI.Text(mid, 24, "bold", C.text)
+  local gAvgL = UI.Text(mid, 10, nil, C.muted)
+  local gVs = UI.Text(mid, 11, nil, C.muted)
+  local gNote = UI.Text(mid, 11, nil, C.dim)
+  for _, t in ipairs({ gName, gSub, gAvg, gAvgL, gVs, gNote }) do t:SetJustifyH("CENTER") t:SetWidth(mid:GetWidth()) t:SetWordWrap(false) end
+  gNote:SetWordWrap(true)
+  gAvgL:SetText("average item level")
+  tab.gAvg, tab.gVs, tab.gName = gAvg, gVs, gName
+
+  -- below the weapons: sets, then the summary line
+  local setY = colH + 12 + GS + 16
+  local sline = body:CreateTexture(nil, "ARTWORK")
+  sline:SetColorTexture(hex("26243A"))
+  sline:SetPoint("TOPLEFT", 0, -setY) sline:SetPoint("TOPRIGHT", body, "TOPLEFT", BW, -setY)
+  sline:SetHeight(1)
+  local setHead = UI.Text(body, 10, "bold", C.muted)
+  setHead:SetPoint("TOPLEFT", 0, -(setY + 10))
+  setHead:SetText("SETS")
+  local setRows = {}
+  for i = 1, 3 do
+    local r = {}
+    r.name = UI.Text(body, 12, "semi", C.text)
+    r.name:SetPoint("TOPLEFT", 0, -(setY + 26 + (i - 1) * 36))
+    r.name:SetWidth(BW - 60) r.name:SetJustifyH("LEFT") r.name:SetWordWrap(false)
+    r.count = UI.Text(body, 12, "bold", C.text)
+    r.count:SetPoint("TOPRIGHT", body, "TOPLEFT", BW, -(setY + 26 + (i - 1) * 36))
+    r.count:SetJustifyH("RIGHT")
+    r.bonus = UI.Text(body, 11, nil, GREEN)
+    r.bonus:SetPoint("TOPLEFT", 0, -(setY + 42 + (i - 1) * 36))
+    r.bonus:SetWidth(BW) r.bonus:SetJustifyH("LEFT") r.bonus:SetWordWrap(false)
+    setRows[i] = r
+  end
+  local summary = UI.Text(body, 11, nil, C.muted)
+  summary:SetPoint("BOTTOMLEFT", 0, 0)
+  summary:SetWidth(BW) summary:SetJustifyH("LEFT") summary:SetWordWrap(false)
+  tab.gSummary, tab.setRows = summary, setRows
+
+  local function slotInfo(c)
+    local str = G.ItemString(c)
+    if not str then return nil end
+    local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local ok, _, link, q = pcall(get, str)
+    local id = tonumber(c:match("^(%d+)"))
+    return str, (ok and q) or nil, id
+  end
+  -- the average: a two-hander counts for both hands (like the game's own number)
+  local function avgOf(gear)
+    if not gear then return nil end
+    local sum, n = 0, 0
+    for _, sl in ipairs(G.SLOTS) do
+      local lv = G.Level(gear[sl[1]])
+      if lv then
+        sum, n = sum + lv, n + 1
+        if sl[1] == 16 and not gear[17] then
+          local id = tonumber(gear[16]:match("^(%d+)"))
+          local ok, _, _, _, loc = pcall(C_Item.GetItemInfoInstant, id)
+          if ok and loc == "INVTYPE_2HWEAPON" then sum, n = sum + lv, n + 1 end
+        end
+      end
+    end
+    return n > 0 and sum / n or nil
+  end
+  tab.AvgOf = avgOf
+
+  function tab:PaintGear(cur)
+    local gear, gearAt, knowsEnch = INV.GearOf(st.key)
+    local you = cur and cur.you
+    local mine = G:Mine()
+    local level = cur and cur.level
+    local missing, better, worse = 0, 0, 0
+    for slot, b in pairs(gslots) do
+      local c = gear and gear[slot]
+      local str, q, id = slotInfo(c)
+      b.c, b.str = c, str
+      local col = c and qcol(q) or "2A2838"
+      for _, l in ipairs(b.edge) do l:SetColorTexture(hex(col)) end
+      b.icon:SetShown(c ~= nil)
+      if id then b.icon:SetTexture(icon(id)) end
+      local lv = c and G.Level(c)
+      b.lvl:SetText(lv and tostring(lv) or "")
+      b.lvl:SetTextColor(hex(c and qcol(q) or C.text))
+      local dir
+      if not you and lv then
+        local m = G.Level(mine[slot])
+        if m and lv > m then dir = 1 elseif m and lv < m then dir = -1 elseif not mine[slot] then dir = 1 end
+      end
+      b.arrow:SetShown(dir ~= nil)
+      if dir then
+        b.arrow:SetVertexColor(hex(dir > 0 and GREEN or RED))
+        if b.arrow.SetRotation then b.arrow:SetRotation(dir > 0 and 0 or math.pi) end
+        if dir > 0 then better = better + 1 else worse = worse + 1 end
+      end
+      b.missing = knowsEnch and c and G.Enchantable(slot, c, level) and not G.Enchant(c) or false
+      b.warn:SetShown(b.missing and true or false)
+      if b.missing then missing = missing + 1 end
+    end
+    -- the middle
+    model:SetShown(you and true or false)
+    crest:SetShown(not you)
+    if you then
+      pcall(model.SetUnit, model, "player")
+      gName:SetPoint("TOP", 0, -186)
+    else
+      local nm = cur and cur.class and CLASS_ICON[cur.class]
+      crest.face:SetTexture(nm and ("Interface\\Icons\\ClassIcon_" .. nm) or 134400)
+      crest.ring:SetVertexColor(hex(cur and classHex(cur.class) or "6A6788"))
+      gName:SetPoint("TOP", 0, -102)
+    end
+    gSub:SetPoint("TOP", gName, "BOTTOM", 0, -3)
+    gAvg:SetPoint("TOP", gSub, "BOTTOM", 0, -12)
+    gAvgL:SetPoint("TOP", gAvg, "BOTTOM", 0, -2)
+    gVs:SetPoint("TOP", gAvgL, "BOTTOM", 0, -3)
+    gNote:SetPoint("TOP", gVs, "BOTTOM", 0, -10)
+    gName:SetText(cur and ("|cff" .. classHex(cur.class) .. cur.label .. "|r") or "")
+    local cls = cur and cur.class and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cur.class] or cur.class:lower()) or ""
+    local when = you and "wearing now" or (gearAt and ("gear " .. ago(gearAt))) or "no gear seen"
+    gSub:SetText(((level and (level .. " ") or "") .. cls:lower() .. " · " .. when):gsub("^ · ", ""))
+    local avg = avgOf(gear)
+    gAvg:SetText(avg and string.format("%.1f", avg) or "–")
+    gAvgL:SetShown(avg ~= nil)
+    local myAvg = avgOf(mine)
+    if not you and avg and myAvg then
+      local d = avg - myAvg
+      local dc = d > 0.05 and GREEN or d < -0.05 and RED or C.muted
+      gVs:SetText(string.format("|cff%s%s%.1f|r vs your %.1f", dc, d >= 0 and "+" or "", d, myAvg))
+    else
+      gVs:SetText("")
+    end
+    if not gear or next(gear) == nil then
+      gNote:SetText(cur and cur.own and ("Log in on " .. cur.label .. " once to see the gear.") or "No gear shared yet.")
+    else
+      gNote:SetText("")
+    end
+    gp.right:SetText(you and "live" or "")
+    -- sets
+    local sets = gear and G.Sets(gear) or {}
+    for i, r in ipairs(setRows) do
+      local x = sets[i]
+      r.name:SetShown(x ~= nil) r.count:SetShown(x ~= nil) r.bonus:SetShown(x ~= nil)
+      if x then
+        r.name:SetText("|cffA66BFF" .. x.name .. "|r")
+        r.count:SetText(x.worn .. " / " .. (x.total or "?"))
+        local bits = {}
+        if x.active and x.active > 0 then bits[#bits + 1] = "(" .. x.active .. ") bonus active" end
+        if x.nextAt then bits[#bits + 1] = "(" .. x.nextAt .. ") at " .. (x.nextAt - x.worn) .. " more" end
+        r.bonus:SetText(#bits > 0 and table.concat(bits, " · ") or "no bonus yet")
+        r.bonus:SetTextColor(hex(x.active and x.active > 0 and GREEN or C.muted))
+      end
+    end
+    setHead:SetText(#sets > 0 and "SETS" or "SETS · NONE WORN")
+    -- the summary line
+    local bits = {}
+    if knowsEnch then
+      bits[#bits + 1] = missing > 0 and ("|cff" .. GOLD .. "!|r " .. missing .. (missing == 1 and " missing enchant" or " missing enchants")) or "All enchants on"
+    end
+    if not you and gear and next(gear) then
+      bits[#bits + 1] = "|cff" .. GREEN .. better .. " better|r  |cff" .. RED .. worse .. " worse|r than yours"
+    end
+    summary:SetText(table.concat(bits, "    "))
+    tab.gearState = { missing = missing, better = better, worse = worse, avg = avg, sets = #sets, you = you and true or false }
+  end
+
+  -- a gang member's bags that aren't shared: greyed, with a note on top
+  local veil = CreateFrame("Frame", nil, tab)
+  veil:SetPoint("TOPLEFT", scroll, "TOPLEFT")
+  veil:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT")
+  veil:SetFrameLevel(scroll:GetFrameLevel() + 20)
+  veil.t = UI.Text(veil, 15, "bold", C.text)
+  veil.t:SetPoint("CENTER", 0, 10)
+  veil.s = UI.Text(veil, 12, nil, C.muted)
+  veil.s:SetPoint("TOP", veil.t, "BOTTOM", 0, -6)
+  veil:Hide()
+  tab.veil = veil
+
   local function passes(e)
     if st.filter == 1 then return true end
     return INV.Group(e) == FILTERS[st.filter]
   end
 
   -- the character picker
+  -- (1.4.91) picking a gang member who doesn't share yet asks them (once a minute at most)
+  local askedAt = {}
+  function tab:AskIfNeeded()
+    local pid = st.key and st.key:match("^g:(.+)$")
+    if not pid or (ns.db.invGang and ns.db.invGang[pid]) then return end
+    local p = ns:GetPerson(pid)
+    if not (p and ns:IsOnline(p)) or (askedAt[pid] and ns.Now() - askedAt[pid] < 60) then return end
+    askedAt[pid] = ns.Now()
+    st.asked = ns.Now()
+    INV:Ask(pid, "bags") INV:Ask(pid, "bank")
+  end
   function tab:PickMenu(anchor)
-    local items = {}
+    local items, listed = {}, {}
     for _, ch in ipairs(INV.Characters()) do
-      local label = "|cff" .. classHex(ch.class) .. ch.label .. "|r" .. (ch.you and "  |cff8B919Ayou|r" or "") .. (ch.own and "" or "  |cff8B919Ashared|r")
-      items[#items + 1] = { text = label, func = function() st.key = ch.key tab:Refresh() end }
+      local label = "|cff" .. classHex(ch.class) .. ch.label .. "|r" .. (ch.you and "  |cff8B919Ayou|r" or "")
+        .. (ch.own and "" or (ch.shares and "  |cff8B919Ashared|r" or "  |cff8B919Agear only|r"))
+      items[#items + 1] = { text = label, func = function() st.key = ch.key tab:AskIfNeeded() tab:Refresh() end }
+      listed[ch.pid or ""] = true
     end
-    -- online gang members who haven't shared with you yet: ask
+    -- online gang members Chillan knows nothing of yet: ask
     for pid, p in pairs(ns.db.people or {}) do
-      if pid ~= ns.pid and not (ns.db.invGang and ns.db.invGang[pid]) and ns:IsOnline(p) then
+      if pid ~= ns.pid and not listed[pid] and ns:IsOnline(p) then
         local nm = ns:PersonAlias(p) or ns.ShortName(p.main or "") or "?"
         items[#items + 1] = { text = nm .. "  |cff8B919Aask to see|r", func = function()
           INV:Ask(pid, "bags") INV:Ask(pid, "bank")
@@ -226,6 +531,8 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
     local label = cur and ("|cff" .. classHex(cur.class) .. cur.label .. "|r" .. (cur.level and ("  |cff8B919A" .. cur.level .. (cur.you and " · you" or "") .. "|r") or ""))
       or (pidAsked and (ns:PersonAlias(ns:GetPerson(pidAsked)) or "?") .. "  |cff8B919Aasked …|r") or "Pick a character"
     who.label:SetText(label)
+    tab:PaintGear(cur)
+    veil:Hide()
     local at = r and (st.kind == 1 and r.at or r.bankAt)
     when:SetText(at and ((st.kind == 1 and "bags " or "bank ") .. ago(at)) or "")
     local W = math.max(400, math.floor(scroll:GetWidth() + 0.5))
@@ -309,12 +616,33 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
       for _ in pairs(b.s) do usedN = usedN + 1 end
     end
     used:SetText(bags and (usedN .. " of " .. totalN .. " slots used") or "")
-    if not bags or #bags == 0 then
+    if pidAsked and not r then
+      -- (1.4.91) they don't share their bags: the outline of four bags, greyed, and a note
+      local bagW = PER_ROW * SLOT + (PER_ROW - 1) * SGAP
+      local cols = math.max(1, math.min(2, math.floor((W + BAG_GAP) / (bagW + BAG_GAP))))
+      for bi = 1, 4 do
+        local bx, by = ((bi - 1) % cols) * (bagW + BAG_GAP), y + math.floor((bi - 1) / cols) * (20 + 2 * (SLOT + SGAP) + 14)
+        for sl = 1, 16 do
+          local sb = gridSlots:Get()
+          sb:SetParent(content)
+          sb:ClearAllPoints()
+          sb:SetPoint("TOPLEFT", bx + ((sl - 1) % PER_ROW) * (SLOT + SGAP), -(by + 20 + math.floor((sl - 1) / PER_ROW) * (SLOT + SGAP)))
+          paintSlot(sb, nil, true)
+        end
+      end
+      y = y + math.ceil(4 / cols) * (20 + 2 * (SLOT + SGAP) + 14)
+      local nm = cur and cur.label or "They"
+      veil.t:SetText(nm .. " doesn't share bags")
+      local p = ns:GetPerson(pidAsked)
+      local asked = st.asked and ns.Now() - st.asked < 15
+      veil.s:SetText(asked and "Asked them. If they share, their bags show up in a moment."
+        or "They can turn it on in Settings · their gear shows either way")
+      veil:Show()
+    elseif not bags or #bags == 0 then
       local t = texts:Get()
       t:SetPoint("TOPLEFT", 0, -y)
       local msg
-      if pidAsked and not r then msg = "Asked. If they share their bags (Settings › Market), they show up here in a moment."
-      elseif st.kind == 2 then msg = "This character's bank hasn't been seen yet. Open the bank once on them."
+      if st.kind == 2 then msg = "This character's bank hasn't been seen yet. Open the bank once on them."
       else msg = "Nothing seen yet for this character. Log in on them once." end
       t:SetText(ns.Colorize(msg, C.dim))
       y = y + 24
@@ -392,7 +720,9 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
     C_Timer.After(0.5, function() soon = false if tab:IsVisible() then tab:Refresh() end end)
   end
   ns:Listen("INVENTORY", later)
+  ns:On("PLAYER_EQUIPMENT_CHANGED", later)
   local ev = CreateFrame("Frame")
   ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+  tab:HookScript("OnHide", function() veil:Hide() end)
   ev:SetScript("OnEvent", later)
 end)
