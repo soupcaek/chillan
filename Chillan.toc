@@ -24,6 +24,7 @@ PlayerHistory.lua
 Market.lua
 MarketAH.lua
 MarketShop.lua
+Inventory.lua
 ItemCount.lua
 Disenchant.lua
 Data.lua
@@ -70,6 +71,7 @@ UI\TabAch.lua
 UI\TabIdeas.lua
 UI\TabNotes.lua
 UI\TabDungeons.lua
+UI\TabInventory.lua
 UI\TabMap.lua
 UI\TabMore.lua
 UI\TabCunts.lua

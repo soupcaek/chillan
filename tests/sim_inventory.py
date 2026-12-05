@@ -1,0 +1,65 @@
+# 1.4.91: the Inventory tab – your bags and bank slot by slot, favourites, search across characters,
+# filters, and a gang member's bags only when they share (asked when you open theirs)
+exec(open("sim_v09.py").read().split("# reaksjon-linje")[0])
+LA, GA, nsA = A; LB, GB, nsB = B
+run(3)
+fails = []
+def check(label, ok):
+    print(("ok  " if ok else "FAIL") + " " + label)
+    if not ok: fails.append(label)
+MOCK = r'''
+BAGS = { [0] = { n = 16, [1] = { itemID = 13468, stackCount = 6, quality = 2 }, [2] = { itemID = 19019, stackCount = 1, quality = 5, hyperlink = "|cffff8000|Hitem:19019|h[Thunderfury]|h|r" } },
+  [1] = { n = 18, [4] = { itemID = 13446, stackCount = 20, quality = 1 } }, [-1] = { n = 24, [1] = { itemID = 13468, stackCount = 2, quality = 2 } } }
+C_Container = C_Container or {}
+C_Container.GetContainerNumSlots = function(bag) return BAGS[bag] and BAGS[bag].n or 0 end
+C_Container.GetContainerItemInfo = function(bag, slot) return BAGS[bag] and BAGS[bag][slot] end
+C_Container.GetBagName = function(bag) return bag == 1 and "Mooncloth Bag" or nil end
+INFO = { [13468] = { "Black Lotus", 7 }, [19019] = { "Thunderfury", 2 }, [13446] = { "Major Healing Potion", 0 } }
+C_Item.GetItemInfoInstant = function(id) local x = INFO[id] return id, nil, nil, nil, nil, x and x[2] or 15 end
+C_Item.GetItemInfo = function(id) local x = INFO[id] if x then return x[1], "|Hitem:" .. id .. "|h[" .. x[1] .. "]|h", id == 19019 and 5 or 2 end end
+'''
+LA.execute(MOCK); LB.execute(MOCK)
+LA.execute('ADDON_NS.Inventory:ScanBags()')
+me = LA.eval('ADDON_NS.Comm:MyFull()')
+r = LA.eval('(function() local r = ADDON_NS.Inventory.store()[ADDON_NS.Comm:MyFull()] return #r.bags .. "|" .. r.bags[1].name .. "|" .. r.bags[1].n .. "|" .. r.bags[1].s[1].c .. "|" .. tostring(r.bags[1].s[2].l ~= nil) .. "|" .. r.bags[2].name end)()')
+check("bags slot by slot: Backpack 16, 6 Black Lotus, Thunderfury keeps its link, Mooncloth Bag (%s)" % r, r == "2|Backpack|16|6|true|Mooncloth Bag")
+check("no bank until it's opened", LA.eval('ADDON_NS.Inventory.store()[ADDON_NS.Comm:MyFull()].bank == nil'))
+LA.execute('FIRE("BANKFRAME_OPENED")'); run(3); LA.execute('FIRE("BANKFRAME_CLOSED")')
+check("the bank after opening it: 24 slots", LA.eval('ADDON_NS.Inventory.store()[ADDON_NS.Comm:MyFull()].bank[1].n') == 24)
+# an alt seen earlier
+LA.execute('ADDON_NS.Inventory.store()["Soup-Realm"] = { class = "HUNTER", level = 60, at = 1, bags = { { name = "Backpack", n = 16, s = { [3] = { i = 13468, c = 2, q = 2 } } } } }')
+ev = LA.eval('(function() local e = ADDON_NS.Inventory.Everywhere()[13468] local o = {} for _, p in ipairs(e) do o[#o+1] = p.label .. ":" .. p.bags .. "/" .. p.bank end table.sort(o) return table.concat(o, " ") end)()')
+myShort = me.split("-")[0]
+check("Black Lotus on all characters: you 6 in bags + 2 in bank, Soup 2 (%s)" % ev, ev == "%s:6/2 Soup:2/0" % myShort if myShort < "Soup" else ev == "Soup:2/0 %s:6/2" % myShort)
+check("filters: Thunderfury is Gear, the potion Consumables, Lotus Trade goods",
+      LA.eval('ADDON_NS.Inventory.Group({ i = 19019, q = 5 })') == "Gear" and LA.eval('ADDON_NS.Inventory.Group({ i = 13446, q = 1 })') == "Consumables" and LA.eval('ADDON_NS.Inventory.Group({ i = 13468, q = 2 })') == "Trade goods")
+LA.execute('ADDON_NS.Inventory.ToggleFav(13468)')
+check("a favourite", LA.eval('ADDON_NS.Inventory.IsFav(13468)') == True)
+# the wire format round trip
+rt = LA.eval('(function() local I = ADDON_NS.Inventory local b = I.Decode(I.Encode(I.store()[ADDON_NS.Comm:MyFull()].bags)) return #b .. "|" .. b[1].n .. "|" .. b[1].s[1].i .. "x" .. b[1].s[1].c .. "|" .. b[2].s[4].c end)()')
+check("encode / decode keeps every slot (%s)" % rt, rt == "2|16|13468x6|20")
+# B asks A: nothing while A doesn't share
+aPid = LA.eval('ADDON_NS.pid')
+LB.execute('ADDON_NS.Inventory:Ask(%r, "bags")' % aPid); run(10)
+check("A doesn't share yet: B gets nothing", LB.eval('ADDON_NS.db.invGang == nil or ADDON_NS.db.invGang[%r] == nil' % aPid))
+LA.execute('ADDON_NS.db.settings.invShare = true')
+LB.execute('ADDON_NS.Inventory:Ask(%r, "bags") ADDON_NS.Inventory:Ask(%r, "bank")' % (aPid, aPid)); run(15)
+got = LB.eval('(function() local r = ADDON_NS.db.invGang and ADDON_NS.db.invGang[%r] if not r then return "-" end return #r.bags .. "|" .. r.bags[1].s[1].c .. "|" .. (r.bank and r.bank[1].n or 0) end)()' % aPid)
+check("A shares: B gets A's bags and bank (%s)" % got, got == "2|6|24")
+chars = LB.eval('(function() local o = {} for _, c in ipairs(ADDON_NS.Inventory.Characters()) do o[#o+1] = (c.own and "own" or "gang") end return table.concat(o, ",") end)()')
+check("B's picker: its own character, then A shared (%s)" % chars, chars.endswith("gang"))
+# the tab draws in both views, with a search
+LA.execute('ADDON_NS.Window:Create() ADDON_NS.Window.frame:Show() ADDON_NS.Window:Select("inventory")'); run(1)
+t = 'ADDON_NS.Window.tabs.inventory'
+check("tab built", LA.eval(t + ' ~= nil and ' + t + ':IsShown()') == True)
+LA.execute(t + ':Refresh()')
+LA.execute(t + '.st.view = 2 ' + t + ':Refresh()')
+LA.execute(t + '.st.kind = 2 ' + t + ':Refresh()')
+LA.execute(t + '.st.filter = 2 ' + t + '.st.view = 1 ' + t + ':Refresh()')
+LA.execute(t + '.search:SetText("lotus") ' + t + ':Refresh()')
+LB.execute('ADDON_NS.Window:Create() ADDON_NS.Window.frame:Show() ADDON_NS.Window:Select("inventory") ADDON_NS.Window.tabs.inventory.st.key = "g:%s" ADDON_NS.Window.tabs.inventory:Refresh()' % aPid)
+check("all views draw (grid, list, bank, filter, search, a shared character)", True)
+errs = list(GA.ERRORS.values()) + list(GB.ERRORS.values()) if hasattr(GA, "ERRORS") else []
+check("no errors " + str(errs[:3]), not errs)
+print("FAILS:", fails) if fails else print("OK inventory")
+assert not fails

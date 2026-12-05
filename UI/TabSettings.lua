@@ -395,6 +395,7 @@ ns:RegisterTab("settings", "Settings", "Gear", function(tab)
     { "Market window beside the auction house", "mkWindow", nil, "Sell, Buy, My auctions, Item Tracker and Gang, beside the auction house." },
     { "Share prices with the gang", "marketShare", nil, "After you scan, the prices that changed go to the gang quietly; friends logging in get the newest ones." },
     { "How many you have (in tooltips)", "itemCount", nil, "Item tooltips say how many you have: in bags, in bank and the total. Works with the Market off too." },
+    { "Share my bags and bank with the gang", "invShare", nil, "Gang members can see your bags and bank on their Inventory tab. Sent only when one of them opens yours, never on its own." },
   }), true)
   panel(gMarket, "More", function(b)
     hintText(b, "Tooltip lines, disenchanting and price sharing details are on the Market page.")
