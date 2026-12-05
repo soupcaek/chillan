@@ -284,8 +284,8 @@ for _, d in ipairs({
   -- (1.4.51) the first battleground tile: reputation gained this game (the score is in the BG panel)
   { key = "bgrepgame", name = "Reputation this battleground", get = function()
     local r = P():BGRep()
-    if not r then return "–", "rep this game" end
-    return "+" .. ns.Num(r.game or 0), "rep this game"
+    if not r then return "–", "rep" end
+    return "+" .. ns.Num(r.game or 0), "rep"
   end },
   { key = "bgscore", name = "Battleground score", get = function()
     return P():BGScore() or "–", "score"
