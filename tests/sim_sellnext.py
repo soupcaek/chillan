@@ -51,7 +51,7 @@ errors(A, "end")
 print("OK sell next")
 # --- dev2: the next price is asked when you click Post
 LA.execute('for i, n in ipairs(NAMES) do local id = 9000 + i BAG[i] = { itemID = id, stackCount = 10, hyperlink = "|cffffffff|Hitem:" .. id .. "|h[" .. n .. "]|h|r", iconFileID = i, quality = 1 } ADDON_NS.AH.cache[id] = nil end FIRE("BAG_UPDATE_DELAYED")'); run(1)
-for _ in range(12): run(3)
+for _ in range(40): run(3)   # (1.4.91) the background price asks time out too
 print("busy:", LA.eval('select(1, ADDON_NS.AH.Busy())'), LA.eval('select(2, ADDON_NS.AH.Busy())'))
 LA.execute('for i = 1, 5 do ADDON_NS.AH.cache[9000 + i] = nil end')
 LA.execute('SENT = {}')
@@ -61,7 +61,8 @@ print("on:", LA.eval('CUR()'), "| searches so far:", LA.eval('table.concat(SENT,
 LA.execute('POST()'); run(0.2)
 sent = LA.eval('table.concat(SENT, ",")')
 print("searches after clicking Post:", sent)
-LA.execute('DONE()'); run(0.5); LA.execute('ANSWER()'); run(1)
+LA.execute('DONE()'); run(0.5)
+for _ in range(8): LA.execute('ANSWER()'); run(1)   # (1.4.91) the background prices are asked too
 nxt = LA.eval('CUR()')
 print("next:", nxt, "| its listing cached:", LA.eval('ADDON_NS.AH.Listing(' + W + '.sell.cur.key) ~= nil'))
 assert LA.eval('ADDON_NS.AH.Listing(' + W + '.sell.cur.key) ~= nil')

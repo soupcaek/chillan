@@ -1024,6 +1024,26 @@ function W:DrawSell()
   s.uhintTip:ClearAllPoints()
   s.uhintTip:SetPoint("LEFT", s.uhint, "LEFT", math.ceil(s.uhint:GetStringWidth()) + 6, 0)
   self:PaintSellTotals()
+  self:WarmSell()
+end
+
+-- (1.4.91) while the Sell tab is open at the auction house, every item in Up Next (and For a vendor)
+-- gets the auction house's price in the background, not only the one you select, so the prices don't
+-- change as you go down the list. Asked one at a time behind anything you click, again every 3 minutes.
+W.WARM_EVERY = 180
+function W:WarmSell()
+  if not AH.open or self.tab ~= 1 then return end
+  local t = GetTime()
+  if self.warmAt and t - self.warmAt < W.WARM_EVERY and self.warmN == #(self.sellQueue or {}) + #(self.vendQueue or {}) then return end
+  self.warmAt = t
+  self.warmN = #(self.sellQueue or {}) + #(self.vendQueue or {})
+  local function back()
+    W.bagsDirty = true
+    W:OnChange("listing")
+  end
+  for _, list in ipairs({ self.sellQueue or {}, self.vendQueue or {} }) do
+    for _, e in ipairs(list) do pcall(AH.Ask, self:SellReq(e), back, false, false) end
+  end
 end
 
 function W:SelectSell(e, quiet)
@@ -1143,7 +1163,7 @@ function W:Prefetch(key)
   local up = self.sellQueue or {}
   local i = placeOf(up, key)
   local nxt = i and up[i + 1] or up[1]
-  if nxt and nxt.key ~= key then AH.Ask(self:SellReq(nxt)) end
+  if nxt and nxt.key ~= key then AH.Ask(self:SellReq(nxt), nil, false, true) end
 end
 
 function W:SkipCurrent()
@@ -1979,3 +1999,6 @@ ns:Listen("MKAH", function(what)
     if W.buyP then W.buyP.sel = nil end
   end
 end)
+
+-- (1.4.91) the Sell tab's background prices, refreshed while it stays open
+C_Timer.NewTicker(30, function() if W.frame and W.frame:IsShown() then pcall(W.WarmSell, W) end end)
