@@ -72,6 +72,7 @@ table.insert(N.db.runs, { start = now - 7200, dur = 2100, endAt = now - 5100, na
   killed = { ["Nerub'enkan"] = 40, ["Baroness Anastari"] = 60, ["Maleki the Pallid"] = 50, ["Magistrate Barthilas"] = 35, ["Ramstein the Gorger"] = 70, ["Baron Rivendare"] = 90 } })
 table.insert(N.db.runs, { start = now - 20000, dur = 2600, endAt = now - 17400, name = "Blackrock Spire", members = { N.pid }, deaths = 0,
   killed = { ["Highlord Omokk"] = 40, ["Overlord Wyrmthalak"] = 55 } })
+for _, r in ipairs(N.db.runs) do N.Ledger:FromOwn(r) end
 N.db.pveTally = { v = 2, seen = {}, p = { [%r] = { runs = 9, raids = 0, bosses = 0, where = { ["Stratholme · Service Entrance"] = 9 } } } }
 ''' % other)
 st = LA.eval('(function() local n, f = ADDON_NS.DJ:Summary("Stratholme") local m, b = ADDON_NS.DJ:Mine("Stratholme") return n .. "/" .. tostring(f) .. "/" .. m .. "/" .. tostring(b) end)()')
@@ -88,6 +89,7 @@ D:ApplyEvent("djv1", %r, "Olav-X", "DUNGEON", now - 40000, "Scholomance", 3000, 
 local myChar = ADDON_NS.ShortName(ADDON_NS.db.people[me].main or "Me")
 table.insert(ADDON_NS.db.runs, { start = now - 60000, dur = 2800, endAt = now - 57200, name = "Scholomance", members = { me }, deaths = 3, value = 87500,
   deathsBy = { [myChar] = 2, Pugguy = 1 }, killed = { ["Ras Frostwhisper"] = 50 } })
+ADDON_NS.Ledger:FromOwn(ADDON_NS.db.runs[#ADDON_NS.db.runs])
 ''' % (other, other))
 st = LA.eval('(function() local s = ADDON_NS.DJ:Stats("Scholomance") return tostring(s.loot) .. "/" .. s.lootN .. "/" .. s.deaths end)()')
 check("Scholo: average loot of 12g50 and 8g75 = 10g62, your 2 deaths (pug not counted) (" + st + ")", st == "106250/2/2")

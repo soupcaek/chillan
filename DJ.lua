@@ -225,6 +225,7 @@ function DJ:Add(item)
     while #s.kills[key] > 300 do table.remove(s.kills[key], 1) end
     return
   end
+  if ns.Ledger then pcall(ns.Ledger.FromPost, ns.Ledger, item) end
   local key = DJ.KeyFor(item.a)
   if not key then return end
   local bosses = tonumber(tostring(item.d or ""):match("^(%d+)"))
@@ -278,75 +279,68 @@ function DJ.PidOfChar(char)
   end
   return charIndex[char:lower()]
 end
-local function ownKey(r)
+-- (1.4.91) one of your saved runs: which dungeon, and its name with the side (Stratholme's sides,
+-- BRD's routes: the side, or the smallest route, all its kills fit in, so a whole run counts as one)
+function DJ.OwnKey(r)
   local key = DJ.KeyFor(r.name)
-  if key then return key end
-  for boss in pairs(type(r.killed) == "table" and r.killed or {}) do
-    key = DJ.KeyFor(r.name, boss)
-    if key then return key end
+  if not key then
+    for boss in pairs(type(r.killed) == "table" and r.killed or {}) do
+      key = DJ.KeyFor(r.name, boss)
+      if key then break end
+    end
   end
-  return r.lastBoss and DJ.KeyFor(r.name, r.lastBoss) or nil
+  if not key and r.lastBoss then key = DJ.KeyFor(r.name, r.lastBoss) end
+  local d = key and DJ.byKey[key]
+  if not d then return nil end
+  local killed = type(r.killed) == "table" and r.killed or {}
+  local name = d.side and (d.boss .. " · " .. d.side) or r.name
+  local entry = not d.side and ns.Bosses.Entry(d.boss)
+  if entry and entry.wings then
+    local nk = 0
+    for _ in pairs(killed) do nk = nk + 1 end
+    local best, bestN, bestSize
+    for _, w in ipairs(entry.wings) do
+      local c = 0
+      for boss in pairs(killed) do
+        for _, bb in ipairs(w.list) do if ns.Bosses.Same(bb, boss) then c = c + 1 break end end
+      end
+      local fits = c == nk
+      if c > 0 and (not best or (fits and not best.fits) or (fits == best.fits and (c > bestN or (c == bestN and #w.list < bestSize)))) then
+        best, bestN, bestSize = { w = w, fits = fits }, c, #w.list
+      end
+    end
+    if best then name = d.boss .. " · " .. best.w.name end
+  end
+  return key, name
 end
--- { [key] = { run, … } } from ns.db.runs (and the run just ended); cached until they change
-local function own()
-  local list = ns.db.runs or {}
-  local cur = ns.db.curRun
-  local curDone = type(cur) == "table" and (cur.endAt or cur.leftAt) and cur or nil
-  local stamp = #list .. ":" .. tostring(list[#list] and list[#list].start) .. ":" .. tostring(curDone and curDone.start)
-  if ownCache and ownStamp == stamp then return ownCache end
+
+-- the dungeon's bosses as its list names them, in order (rares too)
+function DJ:BossList(key)
+  local d = DJ.byKey[key]
   local out = {}
-  local function add(r)
-    if type(r) ~= "table" or not r.start or (tonumber(r.dur) or 0) <= 0 then return end
-    local key = ownKey(r)
-    local d = key and DJ.byKey[key]
-    if not d then return end
-    local killed = type(r.killed) == "table" and r.killed or {}
-    local name = d.side and (d.boss .. " · " .. d.side) or r.name
-    -- Stratholme's sides, BRD's routes: the side (or the smallest route) all its kills fit in, so a
-    -- whole run counts as one
-    local entry = not d.side and ns.Bosses.Entry(d.boss)
-    if entry and entry.wings then
-      local nk = 0
-      for _ in pairs(killed) do nk = nk + 1 end
-      local best, bestN, bestSize
-      for _, w in ipairs(entry.wings) do
-        local c = 0
-        for boss in pairs(killed) do
-          for _, b in ipairs(w.list) do if ns.Bosses.Same(b, boss) then c = c + 1 break end end
-        end
-        local fits = c == nk
-        if c > 0 and (not best or (fits and not best.fits) or (fits == best.fits and (c > bestN or (c == bestN and #w.list < bestSize)))) then
-          best, bestN, bestSize = { w = w, fits = fits }, c, #w.list
-        end
-      end
-      if best then name = d.boss .. " · " .. best.w.name end
+  if not d then return out end
+  local entry = ns.Bosses.Entry(d.boss)
+  local lists = {}
+  if entry and entry.wings then
+    for _, w in ipairs(entry.wings) do
+      if not d.side or bare(w.name) == bare(d.side) then lists[#lists + 1] = w.list end
     end
-    local n = 0
-    for b in pairs(killed) do if not ns.Bosses.IsRare or not ns.Bosses.IsRare(d.boss, b) then n = n + 1 end end
-    if n == 0 then n = tonumber(r.bosses) or 0 end
-    local who = {}
-    if type(r.members) == "table" then for _, pid in ipairs(r.members) do who[#who + 1] = pid end end
-    if not has(who, ns.pid) then table.insert(who, 1, ns.pid) end
-    out[key] = out[key] or {}
-    -- each gang member's deaths (the run keeps them by character name, pugs too)
-    local died
-    if type(r.deathsBy) == "table" then
-      died = {}
-      for _, pid in ipairs(who) do died[pid] = 0 end
-      for char, c in pairs(r.deathsBy) do
-        local pid = DJ.PidOfChar(char)
-        if pid and died[pid] then died[pid] = died[pid] + (tonumber(c) or 0) end
-      end
-    end
-    table.insert(out[key], { t = r.endAt or r.leftAt or (r.start + r.dur), dur = r.dur, deaths = tonumber(r.deaths) or 0,
-      wipes = tonumber(r.wipes), bosses = n, name = name, by = ns.pid, who = who, killed = killed, own = true, raid = r.raid or nil,
-      value = tonumber(r.value), died = died, start = r.start })
+  elseif entry then
+    lists[1] = entry
   end
-  for _, r in ipairs(list) do add(r) end
-  if curDone and not (list[#list] and list[#list].start == curDone.start) then add(curDone) end
-  ownCache, ownStamp = out, stamp
+  local seen = {}
+  for _, l in ipairs(lists) do
+    for _, b in ipairs(l) do
+      local name = (tostring(b):gsub("^%?", ""):match("^[^|]+"))
+      if not seen[name] then seen[name] = true out[#out + 1] = name end
+    end
+  end
   return out
 end
+
+-- (1.4.91) every run here, from the gang run ledger, as the pages use them; cached until it changes
+local runsCache, runsStamp = {}, nil
+local function own() return {} end
 DJ.Own = own
 
 ---------------------------------------------------------------------------
@@ -359,27 +353,28 @@ function DJ.Whole(run)
   return ns.Bosses:IsComplete(run.name, run.bosses)
 end
 
--- every run here: the gang's posts and your own (one run once: your post and your own copy are the same)
+-- every run here: the gang run ledger's records (one run once, however many reported it)
 function DJ:Runs(key)
   self:Backfill()
-  local posted = db().runs[key] or {}
-  local mine = own()[key] or {}
+  if not ns.Ledger then return {} end
+  if runsStamp ~= ns.Ledger.stamp then runsCache, runsStamp = {}, ns.Ledger.stamp end
+  if runsCache[key] then return runsCache[key] end
   local out = {}
-  for _, r in ipairs(mine) do out[#out + 1] = r end
-  for _, p in ipairs(posted) do
-    local dup
-    if has(p.who, ns.pid) then
-      for _, r in ipairs(mine) do if math.abs((r.t or 0) - (p.t or 0)) < 900 then dup = r break end end
+  for _, rec in ipairs(ns.Ledger:For(key)) do
+    local died, vSum, vN = nil, 0, 0
+    for pid, part in pairs(rec.p or {}) do
+      if part.d then died = died or {} died[pid] = part.d end
+      if part.v and part.v > 0 then vSum = vSum + part.v vN = vN + 1 end
     end
-    if dup then
-      for _, pid in ipairs(p.who or {}) do if not has(dup.who, pid) then dup.who[#dup.who + 1] = pid end end
-    else
-      out[#out + 1] = p
-    end
+    out[#out + 1] = { t = rec.e, start = rec.s, dur = rec.dur, clear = rec.clear, deaths = rec.d, wipes = rec.w, bosses = rec.n,
+      name = rec.name, who = rec.who, killed = rec.b or {}, raid = rec.raid, died = died, parts = rec.p or {},
+      value = vN > 0 and math.floor(vSum / vN) or nil, by = rec.who and rec.who[1], id = rec.id }
   end
-  table.sort(out, function(a, b) return (a.t or 0) > (b.t or 0) end)
+  runsCache[key] = out
   return out
 end
+-- the time a run is raced on: the clear time (first pull to the last boss) when known
+function DJ.RaceTime(r) return r and (r.clear or r.dur) end
 
 -- everyone's run count here, kept since 1.4.72 for the Player page (counts runs the details are gone of)
 local function tallies(key)
@@ -435,8 +430,10 @@ function DJ:Summary(key)
   end
   local fast
   for _, r in ipairs(runs) do
-    if DJ.Whole(r) and r.dur > 0 and (not fast or r.dur < fast.dur) then fast = { dur = r.dur, by = r.by, run = r } end
+    local rt = DJ.RaceTime(r)
+    if DJ.Whole(r) and (rt or 0) > 0 and (not fast or rt < fast.dur) then fast = { dur = rt, by = r.by, run = r } end
   end
+  -- the gang's kept record (zone-in time, from runs before the ledger) still counts when it's faster
   local rec = record(key)
   if rec and (not fast or rec.s < fast.dur) then fast = { dur = rec.s, by = rec.pid } end
   return n, fast and fast.dur, fast
@@ -449,7 +446,8 @@ function DJ:Mine(key, pid)
   for _, r in ipairs(self:Runs(key)) do
     if has(r.who, pid) then
       n = n + 1
-      if DJ.Whole(r) and r.dur > 0 and (not best or r.dur < best) then best = r.dur end
+      local rt = DJ.RaceTime(r)
+      if DJ.Whole(r) and (rt or 0) > 0 and (not best or rt < best) then best = rt end
     end
   end
   local t = tallies(key)[pid]
@@ -463,7 +461,7 @@ local function deathsHere(key)
   local d = DJ.byKey[key]
   local per = {}
   local function get(pid) local x = per[pid] if not x then x = { deaths = 0, runs = 0 } per[pid] = x end return x end
-  local mine = own()[key] or {}
+  local mine = DJ:Runs(key)
   for _, r in ipairs(mine) do
     if r.died then for pid, c in pairs(r.died) do local x = get(pid) x.deaths = x.deaths + c x.runs = x.runs + 1 end end
   end
@@ -479,7 +477,7 @@ local function deathsHere(key)
     end
     if k == key then
       for _, r in ipairs(mine) do
-        if r.died and r.died[e.pid] and e.t >= r.t - r.dur - 60 and e.t <= r.t + 300 then inRun = true break end
+        if r.died and r.died[e.pid] and e.t >= (r.start or (r.t - r.dur)) - 60 and e.t <= r.t + 300 then inRun = true break end
       end
       if not inRun then get(e.pid).deaths = get(e.pid).deaths + 1 end
     end
@@ -493,8 +491,12 @@ function DJ:Stats(key)
   local runs = self:Runs(key)
   local st = { lootN = 0, lootSum = 0, clearN = 0, clearSum = 0, time = 0, deaths = 0, wipes = 0, runs = #runs }
   for _, r in ipairs(runs) do
-    if r.value and r.value > 0 then st.lootN = st.lootN + 1 st.lootSum = st.lootSum + r.value end
-    if DJ.Whole(r) and (r.dur or 0) > 0 then st.clearN = st.clearN + 1 st.clearSum = st.clearSum + r.dur end
+    -- each member's own loot value counts once: what one of the gang makes from a run here
+    for _, part in pairs(r.parts or {}) do
+      if part.v and part.v > 0 then st.lootN = st.lootN + 1 st.lootSum = st.lootSum + part.v end
+    end
+    local rt = DJ.RaceTime(r)
+    if DJ.Whole(r) and (rt or 0) > 0 then st.clearN = st.clearN + 1 st.clearSum = st.clearSum + rt end
     st.time = st.time + (r.dur or 0)
     st.wipes = st.wipes + (tonumber(r.wipes) or 0)
   end
@@ -524,7 +526,8 @@ function DJ:Board(key)
       local x = get(pid)
       x.runs = x.runs + 1
       if r.deaths then x.deaths = x.deaths + r.deaths x.counted = x.counted + 1 end
-      if DJ.Whole(r) and r.dur > 0 and (not x.fast or r.dur < x.fast) then x.fast, x.with = r.dur, #(r.who or {}) end
+      local rt = DJ.RaceTime(r)
+      if DJ.Whole(r) and (rt or 0) > 0 and (not x.fast or rt < x.fast) then x.fast, x.with = rt, #(r.who or {}) end
     end
   end
   for pid, c in pairs(tallies(key)) do
@@ -533,7 +536,7 @@ function DJ:Board(key)
   end
   -- deaths a run: each one's own deaths (known for your runs), not the whole group's
   for pid, x in pairs(per) do x.deaths, x.counted = 0, 0 end
-  for _, r in ipairs(own()[key] or {}) do
+  for _, r in ipairs(self:Runs(key)) do
     if r.died then for pid, c in pairs(r.died) do local x = get(pid) x.deaths = x.deaths + c x.counted = x.counted + 1 end end
   end
   local rec = record(key)
@@ -580,15 +583,18 @@ function DJ:Bosses(key)
       end
     end
   end
-  for _, r in ipairs(own()[key] or {}) do
+  local runs = self:Runs(key)
+  for _, r in ipairs(runs) do
     for boss, secs in pairs(r.killed or {}) do kill(listName(d, boss), secs, r.who) end
   end
-  local mine = own()[key] or {}
+  -- boss posts of runs the ledger doesn't hold the bosses of
   for _, k in ipairs(db().kills[key] or {}) do
-    -- a kill you were in is already in your own run (when that run is still kept)
     local dup = false
-    if has(k.who, ns.pid) then
-      for _, r in ipairs(mine) do if k.t >= r.t - r.dur - 60 and k.t <= r.t + 300 then dup = true break end end
+    for _, r in ipairs(runs) do
+      if r.killed[k.boss] and k.t >= (r.start or 0) - 60 and k.t <= r.t + 300 then
+        for _, pid in ipairs(k.who or {}) do if has(r.who, pid) then dup = true break end end
+      end
+      if dup then break end
     end
     if not dup then kill(k.boss, k.s, k.who) end
   end

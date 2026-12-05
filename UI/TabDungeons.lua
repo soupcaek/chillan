@@ -636,7 +636,8 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
       for _, pid in ipairs(run.who or {}) do names[#names + 1] = who(pid) end
       r.cells[2]:SetText(table.concat(names, ", "))
       local rec = run == fastest
-      r.cells[3]:SetText(ns.Colorize(mmss(run.dur) .. (rec and " ★" or ""), rec and GOLD or C.text))
+      -- (1.4.91) the clear time (first pull to the last boss) when known, else the whole time
+      r.cells[3]:SetText(ns.Colorize(mmss(DJ.RaceTime(run)) .. (rec and " ★" or ""), rec and GOLD or C.text))
       local cnt = "–"
       if run.raid then
         cnt = tostring(run.bosses or "?")
@@ -678,7 +679,7 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
     local srows = {
       { "Average loot a run", st.loot and ns.Colorize(ns.Money(st.loot), GOLD) or ns.Colorize("–", C.dim),
         "What one of the gang makes from a run here on average (vendor value, money looted included). From " .. st.lootN .. " runs; runs from 1.4.90 on count." },
-      { "Average clear", st.clear and mmss(st.clear) or ns.Colorize("–", C.dim), "The average of " .. st.clearN .. " whole runs." },
+      { "Average clear", st.clear and mmss(st.clear) or ns.Colorize("–", C.dim), "The average of " .. st.clearN .. " whole runs: first pull to the last boss (zone-in to the end for runs from before 1.4.91)." },
       { "Time spent here", st.time > 0 and hm(st.time) or ns.Colorize("–", C.dim), "All the gang's runs here added up." },
       { "Gang deaths here", tostring(st.deaths), "Deaths of gang members in this dungeon (pugs not counted)." },
     }

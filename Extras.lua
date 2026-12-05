@@ -206,6 +206,8 @@ local function finishRun()
   r.dur = dur
   r.members = gangInGroup()
   r.value = runValue(r)
+  local pr = ns.Pulse and ns.Pulse.RunFor and ns.Pulse:RunFor(r.start)
+  r.xp = pr and tonumber(pr.xp) or nil
   ns.db.runs = ns.db.runs or {}
   -- (1.4.90) 500 runs (~630 bytes each, ~300 KB) for the Dungeons tab; past the latest 100 only what
   -- the stats use is kept (the strangers in the group, how each kill was seen and tries go)
@@ -213,6 +215,11 @@ local function finishRun()
   local old = ns.db.runs[#ns.db.runs - 100]
   if old then old.outGroup, old.outN, old.killHow, old.tries, old.seen, old.cardShown, old.pullName, old.baronEnds = nil, nil, nil, nil, nil, nil, nil, nil end
   table.sort(r.members)
+  -- (1.4.91) into the gang run ledger, and your record to the friends online
+  if ns.Ledger then
+    local ok, rec = pcall(ns.Ledger.FromOwn, ns.Ledger, r)
+    if ok and rec then pcall(ns.Ledger.Share, ns.Ledger, rec) end
+  end
   -- the card, if the last boss didn't already show it
   if not r.cardShown then
     local sum = X:RunSummary(r)
@@ -240,6 +247,23 @@ function X.StartRun(name, raid, keep)
   ns.db.curRun = run
   X.foughtAt = {}
 end
+-- (1.4.91) a run saved before a logout, /reload or crash that isn't carried on: kept like any ended
+-- run (it used to be dropped, so the run was lost)
+function X.FinishSaved(saved)
+  if type(saved) ~= "table" or saved == run or not saved.start then return end
+  if ns.db.curRun == saved then ns.db.curRun = nil end
+  local stop = saved.endAt or saved.leftAt or saved.seen or saved.start
+  local dur = stop - saved.start
+  if dur < 180 or (saved.bosses or 0) == 0 then return end
+  saved.endAt = stop
+  saved.endWhy = saved.endWhy or "not carried on"
+  saved.dur = dur
+  saved.members = saved.members or { ns.pid }
+  ns.db.runs = ns.db.runs or {}
+  for _, r in ipairs(ns.db.runs) do if r.start == saved.start then return end end
+  ns.PushCapped(ns.db.runs, saved, 500)
+  if ns.Ledger then pcall(ns.Ledger.FromOwn, ns.Ledger, saved) end
+end
 local function onWorld()
   local inInst, kind = ns.S(IsInInstance)
   if inInst and (kind == "party" or kind == "raid") then
@@ -255,6 +279,7 @@ local function onWorld()
         run = saved
       else
         run = nil
+        X.FinishSaved(saved)
       end
       X.StartRun(name, kind == "raid", run)
     end
@@ -335,6 +360,12 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
 end)
 
 ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(2, onWorld) end)
+ns:On("PLAYER_LOGIN", function()
+  C_Timer.After(20, function()
+    local saved = ns.db and ns.db.curRun
+    if saved and saved ~= run and (ns.Now() - (saved.leftAt or saved.seen or 0)) > X.RUN_FALLBACK then pcall(X.FinishSaved, saved) end
+  end)
+end)
 ns:On("ZONE_CHANGED_NEW_AREA", function() C_Timer.After(2, onWorld) end)
 C_Timer.NewTicker(60, function() if run then run.seen = ns.Now() end end)
 ns:On("PLAYER_LOGOUT", function() if run then run.seen = ns.Now() end end)
@@ -587,6 +618,8 @@ for _, ev in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PL
 end
 ns:On("PLAYER_REGEN_DISABLED", function()
   X.combatAt = GetTime()
+  -- (1.4.91) the run's first pull: the clear time runs from here to the last boss
+  if run and not run.leftAt and not run.firstPull then run.firstPull = ns.Now() end
   -- the bosses in this fight from the start (their nameplates were up before it began)
   C_Timer.After(0.5, function() if run then for _, u in ipairs(SCAN) do pcall(noteEngaged, u) end end end)
 end)
