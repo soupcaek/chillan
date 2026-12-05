@@ -289,13 +289,14 @@ end
 local SUG_N, SUG_H = 8, 24
 -- (1.4.91) source(text) → items, for suggestions not from the auction house (recipes): each item
 -- { name, icon, quality, sub (grey, before the right text), right }
-local function attachSuggest(box, onPick, source)
+local function attachSuggest(box, onPick, source, width)
   local eb = box.edit or box
   local d = UI.Panel(box, C.panel, C.line, true)
   d:SetFrameStrata("FULLSCREEN_DIALOG")
   d:EnableMouse(true)
   d:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
-  d:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
+  -- (1.4.91) wider than its box where names are long (recipes): "Enchant Weapon - Crusader" in full
+  if width then d:SetWidth(width) else d:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2) end
   d:Hide()
   d.rows, d.sel, d.items = {}, 0, {}
   for i = 1, SUG_N do
@@ -1656,7 +1657,7 @@ function W:BuildShopping(p)
         sub = h.prof, right = cost and coins(cost) or "" }
     end
     return out
-  end)
+  end, 560)
   -- an item
   S.item = edit(S.listsP.body, SHOP_LEFT - 20, "Add an item", function() W:ShopAddItem() end)
   S.item:SetPoint("BOTTOMLEFT", 0, 48)
