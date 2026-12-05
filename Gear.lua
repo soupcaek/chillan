@@ -144,6 +144,8 @@ Comm:Handle("GR", function(f)
     p.gear[tonumber(slot)] = (c ~= "" and c) or nil
   end
   p.gearAt = ns.Now()
+  -- (1.5.1) the character wearing it (the one they're on)
+  p.gearChar = (p.live and p.live.char) or p.main
   -- (1.4.91) their version sends enchants (so "no enchant" means none)
   if list:find("e%d") then p.gearEnch = true end
   if f[4] == "1" then p.gearEnch = true end

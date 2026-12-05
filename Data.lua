@@ -461,6 +461,16 @@ function Data:CheckVersion(theirVersion, pid)
   end
 end
 
+-- (1.5.1) updated while the game was running: new files only load after a full restart
+ns:On("PLAYER_LOGIN", function()
+  C_Timer.After(8, function()
+    if not ns.NeedsRestart() then return end
+    ns.Print("Chillan? was updated to " .. ns.BUILT .. " while the game was running. Quit WoW completely and start it again: /reload doesn't load the new files.")
+    ns:Fire("TOAST", { kind = "info", sticky = true, title = "Restart WoW to finish the update",
+      text = "Chillan? " .. ns.BUILT .. " needs a full restart (/reload isn't enough)" })
+  end)
+end)
+
 Comm:Handle("HI", function(f, sender, channel)
   local pid = f[1]
   if not pid or pid == ns.pid then return end

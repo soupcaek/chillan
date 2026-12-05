@@ -38,7 +38,7 @@ local function ago(t) return t and ns.Ago and ns.Ago(t) or "never" end
 
 ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
   local INV = ns.Inventory
-  local st = { key = nil, kind = 1, view = 1, filter = 1, q = "" }
+  local st = { person = "me", key = nil, kind = 1, view = 1, filter = 1, q = "" }
   tab.st = st
 
   -- the top row: who · Bags/Bank · Grid/List · search · when
@@ -63,22 +63,37 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
   when:SetWidth(124)
   when:SetWordWrap(false)
 
-  -- filters
+  -- (1.5.1) the picked person's characters, one chip each (greyed when there's nothing to see)
+  local charHead = UI.Text(tab, 10, "bold", C.muted)
+  charHead:SetPoint("LEFT", tab, "TOPLEFT", PAD, -62)
+  charHead:SetText("CHARACTERS")
+  local charChips = {}
+  tab.charChips = charChips
+  local function charChip(i)
+    local b = charChips[i]
+    if not b then
+      b = UI.Button(tab, 0, 24, "", "nav", function(self) st.key = self.key tab:AskIfNeeded() tab:Refresh() end)
+      charChips[i] = b
+    end
+    return b
+  end
+
+  -- filters (for the bags, above them)
   local chips = {}
-  local x = PAD
+  local x = PAD + GEAR_W + 12
   for i, name in ipairs(FILTERS) do
     local b = UI.Button(tab, 0, 24, name, "nav", function() st.filter = i tab:Refresh() end)
     b:SetWidth(math.ceil(b.label:GetStringWidth()) + 22)
-    b:SetPoint("TOPLEFT", x, -50)
+    b:SetPoint("TOPLEFT", x, -84)
     x = x + b:GetWidth() + 6
     chips[i] = b
   end
   local used = UI.Text(tab, 11, nil, C.muted)
-  used:SetPoint("RIGHT", tab, "TOPRIGHT", -PAD, -62)
+  used:SetPoint("RIGHT", tab, "TOPRIGHT", -PAD, -96)
 
   -- the scrolling area
   local scroll = CreateFrame("ScrollFrame", nil, tab)
-  scroll:SetPoint("TOPLEFT", PAD + GEAR_W + 12, -84)
+  scroll:SetPoint("TOPLEFT", PAD + GEAR_W + 12, -118)
   scroll:SetPoint("BOTTOMRIGHT", -PAD, 30)
   local content = CreateFrame("Frame", nil, scroll)
   content:SetSize(600, 400)
@@ -502,36 +517,39 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
   end
 
   -- the character picker
-  -- (1.4.91) picking a gang member who doesn't share yet asks them (once a minute at most)
+  -- (1.5.1) a gang member: ask for the list of their characters, then the picked one's bags, bank and gear
+  -- (each at most once a minute)
   local askedAt = {}
+  local function askOnce(k, fn)
+    if askedAt[k] and ns.Now() - askedAt[k] < 60 then return false end
+    askedAt[k] = ns.Now()
+    fn()
+    return true
+  end
   function tab:AskIfNeeded()
-    local pid = st.key and st.key:match("^g:(.+)$")
-    if not pid or (ns.db.invGang and ns.db.invGang[pid]) then return end
+    if st.person == "me" then return end
+    local pid = st.person
     local p = ns:GetPerson(pid)
-    if not (p and ns:IsOnline(p)) or (askedAt[pid] and ns.Now() - askedAt[pid] < 60) then return end
-    askedAt[pid] = ns.Now()
-    st.asked = ns.Now()
-    INV:Ask(pid, "bags") INV:Ask(pid, "bank")
+    if not (p and ns:IsOnline(p)) then return end
+    askOnce("i:" .. pid, function() INV:Ask(pid, "index") end)
+    local _, _, full = INV.Resolve(st.key)
+    if full then
+      if askOnce("c:" .. pid .. ":" .. full, function()
+        INV:Ask(pid, "bags", full) INV:Ask(pid, "bank", full) INV:Ask(pid, "gear", full)
+      end) then st.asked = ns.Now() end
+    end
+  end
+  tab.askedAt = askedAt
+  function tab:PickPerson(pid)
+    st.person, st.key = pid, nil
+    tab:Refresh()
+    tab:AskIfNeeded()
   end
   function tab:PickMenu(anchor)
-    local items, listed = {}, {}
-    for _, ch in ipairs(INV.Characters()) do
-      local label = "|cff" .. classHex(ch.class) .. ch.label .. "|r" .. (ch.you and "  |cff8B919Ayou|r" or "")
-        .. (ch.own and "" or (ch.shares and "  |cff8B919Ashared|r" or "  |cff8B919Agear only|r"))
-      items[#items + 1] = { text = label, func = function() st.key = ch.key tab:AskIfNeeded() tab:Refresh() end }
-      listed[ch.pid or ""] = true
-    end
-    -- online gang members Chillan knows nothing of yet: ask
-    for pid, p in pairs(ns.db.people or {}) do
-      if pid ~= ns.pid and not listed[pid] and ns:IsOnline(p) then
-        local nm = ns:PersonAlias(p) or ns.ShortName(p.main or "") or "?"
-        items[#items + 1] = { text = nm .. "  |cff8B919Aask to see|r", func = function()
-          INV:Ask(pid, "bags") INV:Ask(pid, "bank")
-          st.key = "g:" .. pid
-          st.asked = ns.Now()
-          tab:Refresh()
-        end }
-      end
+    local items = {}
+    for _, pe in ipairs(INV.People()) do
+      local note = pe.you and "" or (pe.shares and "  |cff8B919Ashares bags|r" or "  |cff8B919Agear only|r")
+      items[#items + 1] = { text = (pe.you and "You" or pe.label) .. note, func = function() tab:PickPerson(pe.pid) end }
     end
     UI.Menu(anchor, items, true)
   end
@@ -542,14 +560,38 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
     texts:Reset() gridSlots:Reset() rows:Reset()
     kindSeg:Refresh() viewSeg:Refresh()
     for i, b in ipairs(chips) do b:SetStyle(st.filter == i and "mkOn" or "nav") end
-    local chars = INV.Characters()
-    if not st.key and chars[1] then st.key = chars[1].key end
-    local r = INV.Get(st.key)
+    -- the person and their characters
+    local person
+    for _, pe in ipairs(INV.People()) do if pe.pid == st.person then person = pe end end
+    if not person then st.person, st.key = "me", nil person = INV.People()[1] end
+    local chars = INV.CharsOf(st.person)
     local cur
     for _, ch in ipairs(chars) do if ch.key == st.key then cur = ch end end
-    local pidAsked = st.key and st.key:match("^g:(.+)$")
-    local label = cur and ("|cff" .. classHex(cur.class) .. cur.label .. "|r" .. (cur.level and ("  |cff8B919A" .. cur.level .. (cur.you and " · you" or "") .. "|r") or ""))
-      or (pidAsked and (ns:PersonAlias(ns:GetPerson(pidAsked)) or "?") .. "  |cff8B919Aasked …|r") or "Pick a character"
+    if not cur then
+      for _, ch in ipairs(chars) do if ch.has then cur = ch break end end
+      cur = cur or chars[1]
+      st.key = cur and cur.key
+    end
+    local r = INV.Get(st.key)
+    local pidAsked = st.person ~= "me" and st.person or nil
+    -- the chips
+    local cx = PAD + 84
+    for i, ch in ipairs(chars) do
+      local b = charChip(i)
+      b.key = ch.key
+      local txt = ch.label .. (ch.level and ("  " .. ch.level) or "")
+      b.label:SetText(ch.has and ("|cff" .. classHex(ch.class) .. ch.label .. "|r" .. (ch.level and ("  |cff8B919A" .. ch.level .. "|r") or "")) or ns.Colorize(txt, C.dim))
+      b:SetWidth(math.ceil(b.label:GetStringWidth()) + 22)
+      b:ClearAllPoints()
+      b:SetPoint("LEFT", tab, "TOPLEFT", cx, -62)
+      b:SetStyle(ch.key == st.key and "mkOn" or "nav")
+      b:Show()
+      b.tooltip = ch.has and nil or (ch.own and "Log in on this character once to see it" or "Nothing shared for this character yet")
+      cx = cx + b:GetWidth() + 6
+    end
+    for i = #chars + 1, #charChips do charChips[i]:Hide() end
+    local label = person.you and "You" or person.label
+    label = label .. (person.you and "" or (person.online and "  |cff5FCB8Aonline|r" or "  |cff8B919Aoffline|r"))
     who.label:SetText(label)
     tab:PaintGear(cur)
     veil:Hide()
@@ -636,8 +678,12 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
       for _ in pairs(b.s) do usedN = usedN + 1 end
     end
     used:SetText(bags and (usedN .. " of " .. totalN .. " slots used") or "")
-    if pidAsked and not r then
-      -- (1.4.91) they don't share their bags: the outline of four bags, greyed, and a note
+    local gp0 = pidAsked and ns:GetPerson(pidAsked)
+    local oldVer = gp0 and gp0.version and not gp0.version:find("dev", 1, true) and ns.NewerVersion("1.5.0", gp0.version)
+    local g0 = pidAsked and INV.GangRec(pidAsked)
+    local shares = g0 and next(g0.chars) ~= nil
+    if pidAsked and not r and (not shares or oldVer) then
+      -- they don't share their bags (or can't yet): the outline of four bags, greyed, and a note
       local bagW = PER_ROW * SLOT + (PER_ROW - 1) * SGAP
       local cols = math.max(1, math.min(2, math.floor((W + BAG_GAP) / (bagW + BAG_GAP))))
       for bi = 1, 4 do
@@ -651,13 +697,29 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
         end
       end
       y = y + math.ceil(4 / cols) * (20 + 2 * (SLOT + SGAP) + 14)
-      local nm = cur and cur.label or "They"
-      veil.t:SetText(nm .. " doesn't share bags")
-      local p = ns:GetPerson(pidAsked)
+      local nm = person.label or "They"
       local asked = st.asked and ns.Now() - st.asked < 15
-      veil.s:SetText(asked and "Asked them. If they share, their bags show up in a moment."
-        or "They can turn it on in Settings · their gear shows either way")
+      if oldVer then
+        veil.t:SetText(nm .. " is on " .. gp0.version)
+        veil.s:SetText("Bags need 1.5.0 or newer, and a full WoW restart after updating (/reload isn't enough)")
+      else
+        veil.t:SetText(nm .. " doesn't share bags")
+        veil.s:SetText(asked and "Asked them. If they share, their bags show up in a moment."
+          or "They can turn it on in Settings · their gear shows either way")
+      end
       veil:Show()
+    elseif pidAsked and not (r and bagsOf(r)) then
+      local t = texts:Get()
+      t:SetPoint("TOPLEFT", 0, -y)
+      local online = gp0 and ns:IsOnline(gp0)
+      local nm = cur and cur.label or "this character"
+      local msg
+      if online and st.asked and ns.Now() - st.asked < 20 then msg = "Fetching " .. nm .. "'s " .. (st.kind == 2 and "bank" or "bags") .. " …"
+      elseif st.kind == 2 and r and r.bags then msg = nm .. "'s bank hasn't been seen on their PC yet."
+      elseif online then msg = "Nothing from " .. nm .. " yet. Their PC only knows characters they've logged in on since updating."
+      else msg = "Not fetched yet. " .. nm .. "'s bags come over when " .. (person.label or "they") .. " is online." end
+      t:SetText(ns.Colorize(msg, C.dim))
+      y = y + 24
     elseif not bags or #bags == 0 then
       local t = texts:Get()
       t:SetPoint("TOPLEFT", 0, -y)

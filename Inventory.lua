@@ -121,35 +121,122 @@ function INV.ToggleFav(id)
 end
 
 ---------------------------------------------------------------------------
--- the characters you can pick: yours (from this PC), then the gang's that are shared
+-- (1.5.1) people and their characters. Keys: "c:Name-Realm" (yours), "g:pid:Name-Realm" (the gang's;
+-- "g:pid" alone means whichever character they're on). Gang data: ns.db.invGang[pid].chars[full]
 ---------------------------------------------------------------------------
--- { { key, label, own = true|nil, pid, char, at, class, level } }
-function INV.Characters()
-  local out = {}
-  local mine = me()
-  for name, r in pairs(store()) do
-    out[#out + 1] = { key = "c:" .. name, char = name, label = (name:match("^([^%-]+)") or name), own = true, at = r.at, class = r.class, level = r.level, you = name == mine }
+local function gangRec(pid, create)
+  ns.db.invGang = ns.db.invGang or {}
+  local g = ns.db.invGang[pid]
+  if not g and not create then return nil end
+  g = g or {}
+  ns.db.invGang[pid] = g
+  -- 1.5.0 kept one flat record: it belongs to the character they were on
+  if g.bags or g.bank then
+    local p = ns:GetPerson(pid)
+    local main = (p and p.main) or "?"
+    g.chars = g.chars or {}
+    local c = g.chars[main] or {}
+    c.bags, c.at, c.bank, c.bankAt = g.bags or c.bags, g.at or c.at, g.bank or c.bank, g.bankAt or c.bankAt
+    c.class, c.level = g.class or c.class, g.level or c.level
+    g.chars[main] = c
+    g.bags, g.bank, g.at, g.bankAt, g.class, g.level = nil, nil, nil, nil, nil, nil
   end
-  table.sort(out, function(a, b) if a.you ~= b.you then return a.you end return a.label < b.label end)
-  -- the gang: everyone whose gear Chillan knows (bags only from those who share)
+  g.chars = g.chars or {}
+  return g
+end
+INV.GangRec = gangRec
+local function short(full) return (full or "?"):match("^([^%-]+)") or full or "?" end
+local function current(p) return p and ((p.live and p.live.char) or p.main) end
+
+-- the people in the picker: you first, then the gang (anyone with gear, shared bags, or online)
+function INV.People()
+  local out = { { pid = "me", label = "You", you = true } }
   local gang = {}
   for pid, p in pairs(ns.db.people or {}) do
-    if pid ~= ns.pid and (p.gear or (ns.db.invGang and ns.db.invGang[pid])) then
-      local r = ns.db.invGang and ns.db.invGang[pid]
-      local c = p.main and p.chars and p.chars[p.main]
-      gang[#gang + 1] = { key = "g:" .. pid, pid = pid, label = ns:PersonAlias(p) or ns.ShortName(p.main or "") or "?",
-        at = r and r.at, class = (r and r.class) or (c and c.class), level = (r and r.level) or (c and c.level), shares = r ~= nil }
+    if pid ~= ns.pid and (p.gear or (ns.db.invGang and ns.db.invGang[pid]) or ns:IsOnline(p)) then
+      local g = gangRec(pid)
+      local shares = g and next(g.chars) ~= nil
+      gang[#gang + 1] = { pid = pid, label = ns:PersonAlias(p) or short(p.main), shares = shares, online = ns:IsOnline(p), version = p.version }
     end
   end
   table.sort(gang, function(a, b) return a.label < b.label end)
-  for _, g in ipairs(gang) do out[#out + 1] = g end
+  for _, x in ipairs(gang) do out[#out + 1] = x end
   return out
 end
+
+-- one person's characters: { key, char, label, class, level, own, you, current, has }
+function INV.CharsOf(who)
+  local out, seen = {}, {}
+  if who == "me" or who == ns.pid or who == nil then
+    local mine = me()
+    if not store()[mine] then pcall(INV.ScanBags, INV) end
+    local function add(full, class, level)
+      if seen[full] then return end
+      seen[full] = true
+      local r = store()[full]
+      out[#out + 1] = { key = "c:" .. full, char = full, label = short(full), class = (r and r.class) or class, level = (r and r.level) or level,
+        own = true, you = full == mine, current = full == mine, has = r ~= nil and (r.bags ~= nil or r.gear ~= nil) }
+    end
+    add(mine)
+    for full, r in pairs(store()) do add(full, r.class, r.level) end
+    local mp = ns.db.people and ns.db.people[ns.pid]
+    for full, c in pairs(mp and mp.chars or {}) do add(full, c.class, c.level) end
+  else
+    local pid = who
+    local p = ns:GetPerson(pid)
+    local g = gangRec(pid)
+    local cur = current(p)
+    local function add(full, class, level)
+      if not full or seen[full] then return end
+      seen[full] = true
+      local c = g and g.chars[full]
+      local live = full == (p and (p.gearChar or cur)) and p.gear
+      out[#out + 1] = { key = "g:" .. pid .. ":" .. full, pid = pid, char = full, label = short(full),
+        class = (c and c.class) or class, level = (c and c.level) or level, current = full == cur and ns:IsOnline(p),
+        shares = g ~= nil and next(g.chars) ~= nil, has = (c and (c.bags or c.gear)) and true or (live and true or false) }
+    end
+    if cur then local pc = p.chars and p.chars[cur] add(cur, pc and pc.class, pc and pc.level) end
+    for full, c in pairs(g and g.chars or {}) do add(full, c.class, c.level) end
+    for full, c in pairs(p and p.chars or {}) do add(full, c.class, c.level) end
+  end
+  -- the one you're on first, then by level, then by name
+  table.sort(out, function(a, b)
+    if (a.current or false) ~= (b.current or false) then return a.current end
+    if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) > (b.level or 0) end
+    return a.label < b.label
+  end)
+  return out
+end
+
+-- every character, flat (yours, then the gang's): what the search and favourites look through
+function INV.Characters()
+  local out = {}
+  for _, pe in ipairs(INV.People()) do
+    for _, ch in ipairs(INV.CharsOf(pe.pid)) do
+      if pe.you or ch.has then out[#out + 1] = ch end
+    end
+  end
+  return out
+end
+
+-- "g:pid" alone: their current character
+local function resolve(key)
+  local kind, id = (key or ""):match("^(%a):(.+)$")
+  if kind == "g" then
+    local pid, full = id:match("^([^:]+):(.+)$")
+    if not pid then pid = id full = current(ns:GetPerson(pid)) end
+    return "g", pid, full
+  end
+  return kind, id
+end
+INV.Resolve = resolve
 function INV.Get(key)
-  if not key then return nil end
-  local kind, id = key:match("^(%a):(.+)$")
+  local kind, id, full = resolve(key)
   if kind == "c" then return store()[id] end
-  if kind == "g" then return ns.db.invGang and ns.db.invGang[id] end
+  if kind == "g" then
+    local g = gangRec(id)
+    return g and full and g.chars[full] or nil
+  end
 end
 
 -- every item on every character: { [itemID] = { { label, bags, bank }, … } }
@@ -244,33 +331,89 @@ local function chunks(s)
   return out
 end
 
-function INV:Ask(pid, kind)
+-- kind: "index" (the list of their characters), "bags", "bank" or "gear"; char: which character
+function INV:Ask(pid, kind, char)
   local p = ns:GetPerson(pid)
   local t = p and ns.WhisperName and ns.WhisperName(p)
   if not t or not ns:IsOnline(p) then return false end
-  Comm:SendTo(t, Comm:Build("IQ", ns.pid, kind or "bags"), 3)
+  Comm:SendTo(t, Comm:Build("IQ", ns.pid, kind or "bags", char or ""), 3)
   return true
 end
 
+local function gearString(g)
+  local bits = {}
+  for slot, c in pairs(g or {}) do bits[#bits + 1] = slot .. "=" .. c end
+  table.sort(bits)
+  return table.concat(bits, ",")
+end
+local function gearParse(s)
+  local g = {}
+  for slot, c in tostring(s or ""):gmatch("(%d+)=([%d%.%-e]+)") do g[tonumber(slot)] = c end
+  return g
+end
+
 Comm:Handle("IQ", function(f, sender)
-  local pid, kind = f[1], f[2] == "bank" and "bank" or "bags"
+  local pid, kind = f[1], f[2]
   if not pid or not (ns.db.people and ns.db.people[pid]) then return end
   if not (ns.db.settings and ns.db.settings.invShare) then return end
-  local r = store()[me()]
-  if not r then return end
-  local bags = r[kind] or {}
-  local at = kind == "bank" and r.bankAt or r.at
-  local parts = chunks(INV.Encode(bags))
-  for i, part in ipairs(parts) do
-    Comm:SendTo(sender, Comm:Build("IR", ns.pid, i, #parts, kind, b36(at or 0), r.class or "", r.level or "", part), 3)
+  pcall(INV.ScanBags, INV)
+  if kind == "index" then
+    -- every character on this PC: "Name-Realm=class.level.at.bankAt"
+    local items = {}
+    for full, r in pairs(store()) do
+      items[#items + 1] = (full:gsub("[~=,;%.]", "")) .. "=" .. (r.class or "") .. "." .. (r.level or 0) .. "." .. b36(r.at or 0) .. "." .. b36(r.bankAt or 0)
+    end
+    table.sort(items)
+    local cur, parts = "", {}
+    for _, it in ipairs(items) do
+      if #cur + #it > 200 and cur ~= "" then parts[#parts + 1] = cur cur = "" end
+      cur = cur .. (cur ~= "" and "," or "") .. it
+    end
+    if cur ~= "" then parts[#parts + 1] = cur end
+    for _, part in ipairs(parts) do Comm:SendTo(sender, Comm:Build("IA", ns.pid, part), 3) end
+    return
   end
+  kind = (kind == "bank" or kind == "gear") and kind or "bags"
+  local char = (f[3] and f[3] ~= "") and f[3] or me()
+  local r = store()[char]
+  if not r then return end
+  local payload, at
+  if kind == "gear" then
+    local g = (char == me() and ns.Gear) and ns.Gear:Mine() or r.gear
+    payload, at = gearString(g), (char == me() and ns.Now()) or r.gearAt
+  else
+    payload, at = INV.Encode(r[kind] or {}), kind == "bank" and r.bankAt or r.at
+  end
+  local parts = chunks(payload)
+  for i, part in ipairs(parts) do
+    Comm:SendTo(sender, Comm:Build("IR", ns.pid, i, #parts, kind, b36(at or 0), r.class or "", r.level or "", part, char), 3)
+  end
+end)
+
+Comm:Handle("IA", function(f)
+  local pid, list = f[1], f[2]
+  if not pid or not (ns.db.people and ns.db.people[pid]) or not list then return end
+  local g = gangRec(pid, true)
+  for full, cls, lvl, at, bat in list:gmatch("([^=,]+)=(%u*)%.(%d*)%.(%w*)%.(%w*)") do
+    local c = g.chars[full] or {}
+    c.class = cls ~= "" and cls or c.class
+    c.level = tonumber(lvl) or c.level
+    c.theirAt, c.theirBankAt = n36(at), n36(bat)
+    g.chars[full] = c
+  end
+  g.indexAt = ns.Now()
+  INV.stamp = (INV.stamp or 0) + 1
+  ns:Fire("INVENTORY")
 end)
 
 local incoming = {}
 Comm:Handle("IR", function(f, sender)
   local pid, i, total, kind = f[1], tonumber(f[2]), tonumber(f[3]), f[4]
   if not pid or not (ns.db.people and ns.db.people[pid]) or not i or not total then return end
-  local key = pid .. ":" .. tostring(kind)
+  local p = ns:GetPerson(pid)
+  -- 1.5.0 doesn't say which character: the one they're on
+  local char = (f[9] and f[9] ~= "") and f[9] or current(p) or "?"
+  local key = pid .. ":" .. char .. ":" .. tostring(kind)
   local box = incoming[key]
   if not box or i == 1 then box = { parts = {}, got = 0 } incoming[key] = box end
   if not box.parts[i] then box.parts[i] = f[8] or "" box.got = box.got + 1 end
@@ -278,26 +421,40 @@ Comm:Handle("IR", function(f, sender)
   incoming[key] = nil
   local s = ""
   for k = 1, total do s = s .. (box.parts[k] or "") end
-  ns.db.invGang = ns.db.invGang or {}
-  local r = ns.db.invGang[pid] or {}
-  r[kind == "bank" and "bank" or "bags"] = INV.Decode(s)
-  if kind == "bank" then r.bankAt = n36(f[5]) else r.at = n36(f[5]) end
+  local g = gangRec(pid, true)
+  local r = g.chars[char] or {}
+  if kind == "gear" then
+    r.gear, r.gearAt = gearParse(s), n36(f[5])
+  elseif kind == "bank" then
+    r.bank, r.bankAt = INV.Decode(s), n36(f[5])
+  else
+    r.bags, r.at = INV.Decode(s), n36(f[5])
+  end
   r.class = (f[6] ~= "" and f[6]) or r.class
   r.level = tonumber(f[7]) or r.level
-  ns.db.invGang[pid] = r
+  g.chars[char] = r
   INV.stamp = (INV.stamp or 0) + 1
   ns:Fire("INVENTORY")
 end)
 
--- (1.4.91) the gear of a picked character: yours live, an alt's as last seen, a gang member's as shared
+-- (1.4.91) the gear of a picked character: yours live, an alt's as last seen, a gang member's as shared.
+-- Returns gear, when, whether enchants are known
 function INV.GearOf(key)
-  local kind, id = (key or ""):match("^(%a):(.+)$")
+  local kind, id, full = resolve(key)
   if kind == "c" then
     if id == me() and ns.Gear then return ns.Gear:Mine(), ns.Now(), true end
     local r = store()[id]
     return r and r.gear, r and r.gearAt, true
   elseif kind == "g" then
     local p = ns:GetPerson(id)
-    return p and p.gear, p and p.gearAt, p and p.gearEnch
+    local g = gangRec(id)
+    local c = g and full and g.chars[full]
+    -- what they wear right now comes live; another character's as their PC last saw it
+    if p and p.gear and full == (p.gearChar or current(p)) then
+      if c and c.gear and (c.gearAt or 0) > (p.gearAt or 0) then return c.gear, c.gearAt, true end
+      return p.gear, p.gearAt, p.gearEnch
+    end
+    if c and c.gear then return c.gear, c.gearAt, true end
+    return nil
   end
 end

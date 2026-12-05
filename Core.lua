@@ -8,6 +8,14 @@ do
   if not v or v:find("@", 1, true) then v = "0.0.0-dev" end
   ns.VERSION = (v:gsub("^v", ""))
 end
+-- (1.5.1) the version the files themselves are (the release writes it here as well as in the .toc). WoW
+-- reads the .toc only when the game starts, so after an update with the game running and just a /reload,
+-- the .toc's version (and its list of files) is the old one: new files don't load. Then we say so.
+ns.BUILT = "@project-version@"
+function ns.NeedsRestart()
+  if ns.BUILT:find("@", 1, true) then return false end
+  return ns.BUILT ~= ns.VERSION
+end
 ns.PROTO = "1"
 ns.PREFIX = "Chillan"
 -- (1.4.26) market prices use their own prefixes (each has its own send allowance in the game)

@@ -62,7 +62,7 @@ check("the helm slot shows 66", LA.eval(t + '.gslots[1].lvl:GetText()') == "66")
 # B looks at A: compare against B's gear; bags greyed
 LB.execute('ADDON_NS.Window:Create() ADDON_NS.Window.frame:Show() ADDON_NS.Window:Select("inventory")'); run(1)
 tb = 'ADDON_NS.Window.tabs.inventory'
-LB.execute(tb + '.st.key = "g:%s" ' % aPid + tb + ':AskIfNeeded() ' + tb + ':Refresh()')
+LB.execute(tb + ':PickPerson(%r)' % aPid)
 s = LB.eval('(function() local g = %s.gearState return tostring(g.you) .. "|" .. g.better .. "|" .. g.worse .. "|" .. g.missing end)()' % tb)
 # A vs B per slot: head 66>50 up, chest 66>50 up, legs (B none) up, hands (B none) up, main 77<80 down
 check("B on A: crest, 4 better, 1 worse, 3 missing enchants (%s)" % s, s == "false|4|1|3")
