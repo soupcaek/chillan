@@ -119,6 +119,7 @@ local function help()
   print("  /chill admin – become admin of the idea box (first one wins)")
   print("  /chill minibar – show/hide the minibar")
   print("  /chill debug – show technical status")
+  print("  /chill perf – addon memory · /chill leak – a 10-minute leak test")
   print("  /chill channel – reconnect to the gang channel")
   print("  /cg text – write in gang chat")
 end
@@ -287,6 +288,30 @@ SlashCmdList.CHILLAN = function(msg)
       print(string.format("  %d. %s  %s", i, a.name == ADDON and ns.Colorize(a.name, ns.C.green) or a.name, mb(a.kb)))
     end
     if mine and mine > 6 then print(string.format("  %d. %s  %s", mine, ns.Colorize(ADDON, ns.C.green), mb(list[mine].kb))) end
+  elseif cmd == "leak" then
+    -- (1.5.1) a leak test: Chillan's memory after a full clean-up now and again in 10 minutes. Memory
+    -- that is in use (not garbage) and keeps growing would be a leak; garbage is freed by the game.
+    local upd = UpdateAddOnMemoryUsage or (C_AddOns and C_AddOns.UpdateAddOnMemoryUsage)
+    local get = GetAddOnMemoryUsage or (C_AddOns and C_AddOns.GetAddOnMemoryUsage)
+    if not (upd and get) then ns.Print("The game doesn't report addon memory here.") return end
+    local function clean()
+      collectgarbage("collect")
+      pcall(upd)
+      local ok, kb = pcall(get, ADDON)
+      return ok and type(kb) == "number" and kb or nil
+    end
+    pcall(upd)
+    local _, before = pcall(get, ADDON)
+    local a = clean()
+    if not a then ns.Print("The game doesn't report addon memory here.") return end
+    ns.Print(string.format("Memory now %.1f MB, %.1f MB in use after a clean-up. Checking again in 10 minutes – play as usual.", (before or a) / 1024, a / 1024))
+    C_Timer.After(600, function()
+      local b = clean()
+      if not b then return end
+      local d = (b - a) / 1024
+      ns.Print(string.format("Leak test: %.1f MB in use now (%s%.1f MB in 10 min). %s", b / 1024, d >= 0 and "+" or "", d,
+        d < 1 and "No leak." or "Growing – send this line to Henrik."))
+    end)
   elseif cmd == "price" or cmd == "pris" then
     -- (1.4.59) an item's price graph: /chill price arcane crystal (or shift-click the item in)
     local id = ns.MarketWin and ns.MarketWin.ResolveItem(rest)

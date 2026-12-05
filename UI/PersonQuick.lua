@@ -221,10 +221,16 @@ function UI.PersonQuick(parent, opts)
       self:ClearAllPoints()
       self:SetPoint("LEFT", row, "LEFT", 0, 0)
       self:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-      if rowBottom and b and (rowBottom - self:GetHeight() - 6) < b then
-        self:SetPoint("BOTTOM", row, "TOP", 0, -1)
-      else
+      local h, rowTop, bt = self:GetHeight() or 0, row:GetTop(), opts.bounds and opts.bounds:GetTop()
+      if not (rowBottom and b) or (rowBottom - h - 6) >= b then
         self:SetPoint("TOP", row, "BOTTOM", 0, 1)
+      elseif rowTop and bt and (rowTop + h + 4) > bt then
+        -- (1.5.1) no room below and none above: keep it inside the list, from its top down (it
+        -- used to grow up behind the window's header)
+        if rowTop and (rowTop - h) >= b then self:SetPoint("TOP", row, "TOP", 0, 0)
+        else self:SetPoint("TOP", opts.bounds, "TOP", 0, -4) end
+      else
+        self:SetPoint("BOTTOM", row, "TOP", 0, -1)
       end
     else
       -- (1.4.82) keep inside the page: level with the row, moved up just enough to fit at the

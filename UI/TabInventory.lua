@@ -721,6 +721,9 @@ ns:RegisterTab("inventory", "Inventory", "Board", function(tab)
       if oldVer then
         veil.t:SetText(nm .. " is on " .. gp0.version)
         veil.s:SetText("Bags need 1.5.0 or newer, and a full WoW restart after updating (/reload isn't enough)")
+      elseif g0 and g0.offAt and ns.Now() - g0.offAt < 600 then
+        veil.t:SetText(nm .. "'s sharing is off")
+        veil.s:SetText("Their PC answered: \"Share my bags and bank with the gang\" is off in their Settings")
       else
         veil.t:SetText(nm .. " doesn't share bags")
         veil.s:SetText(asked and "Asked them. If they share, their bags show up in a moment."

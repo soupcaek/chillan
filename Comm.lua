@@ -329,7 +329,23 @@ end
 -- game gave us), else the whisper name
 function ns.RouteTo(p)
   if not p then return nil end
-  return (Comm.TargetFor and Comm:TargetFor(p)) or ns.WhisperName(p)
+  -- a Battle.net route heard from lately reaches them on any character and any backend realm; a
+  -- character name can be one they've logged off, or on a realm whispers don't reach
+  local t, best, bestT = ns.Now(), nil, 0
+  for char, r in pairs(ns.db.roster or {}) do
+    if r.pid == p.pid and char:sub(1, 3) == "bn:" and r.heard and (t - r.heard) < 300 and r.heard > bestT then
+      best, bestT = char, r.heard
+    end
+  end
+  if best then return best end
+  -- else a character name we've had a whisper from lately (so whispers work both ways)
+  for char, r in pairs(ns.db.roster or {}) do
+    if r.pid == p.pid and char:sub(1, 3) ~= "bn:" and r.whisper and (t - r.whisper) < 300 and r.whisper > bestT
+      and not (r.offlineAt and (t - r.offlineAt) < 300) and not (r.noWhisper and (t - r.noWhisper) < 600) then
+      best, bestT = char, r.whisper
+    end
+  end
+  return best or (Comm.TargetFor and Comm:TargetFor(p)) or ns.WhisperName(p)
 end
 
 -- Vennen er online, men vi har ikke hørt ham på kanalen nylig (f.eks. annen layer)

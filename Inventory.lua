@@ -379,7 +379,15 @@ end
 Comm:Handle("IQ", function(f, sender)
   local pid, kind = f[1], f[2]
   if not pid or not (ns.db.people and ns.db.people[pid]) then return end
-  if not (ns.db.settings and ns.db.settings.invShare) then return end
+  if not (ns.db.settings and ns.db.settings.invShare) then
+    -- (1.5.1) say so (once a minute per asker), so they see "sharing is off" instead of waiting
+    INV.offTold = INV.offTold or {}
+    if not INV.offTold[sender] or ns.Now() - INV.offTold[sender] > 60 then
+      INV.offTold[sender] = ns.Now()
+      Comm:SendTo(sender, Comm:Build("IO", ns.pid), 3)
+    end
+    return
+  end
   pcall(INV.ScanBags, INV)
   if kind == "index" then
     -- every character on this PC: "Name-Realm=class.level.at.bankAt"
@@ -414,6 +422,14 @@ Comm:Handle("IQ", function(f, sender)
   end
 end)
 
+Comm:Handle("IO", function(f)
+  local pid = f[1]
+  if not pid or not (ns.db.people and ns.db.people[pid]) then return end
+  local g = gangRec(pid, true)
+  g.offAt = ns.Now()
+  ns:Fire("INVENTORY")
+end)
+
 Comm:Handle("IA", function(f)
   local pid, list = f[1], f[2]
   if not pid or not (ns.db.people and ns.db.people[pid]) or not list then return end
@@ -425,7 +441,7 @@ Comm:Handle("IA", function(f)
     c.theirAt, c.theirBankAt = n36(at), n36(bat)
     g.chars[full] = c
   end
-  g.indexAt = ns.Now()
+  g.indexAt, g.offAt = ns.Now(), nil
   INV.stamp = (INV.stamp or 0) + 1
   ns:Fire("INVENTORY")
 end)
@@ -457,6 +473,7 @@ Comm:Handle("IR", function(f, sender)
   r.class = (f[6] ~= "" and f[6]) or r.class
   r.level = tonumber(f[7]) or r.level
   g.chars[char] = r
+  g.offAt = nil
   INV.stamp = (INV.stamp or 0) + 1
   ns:Fire("INVENTORY")
 end)
