@@ -2,6 +2,9 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.5.2", date = "06.12", items = {
+    "Shopping: type an amount with the item, like \"20 enchanted leather\" or \"enchanted leather x20\"",
+    "Shopping: click the Need number on a row to type an amount, or scroll over it (shift: by 5)" } },
   { v = "1.5.1", date = "05.12", items = {
     "Inventory: pick a person at the top, then their characters as chips under it (full names, the one they're on first); greyed chips have nothing to show yet",
     "Friends' alts by name: their PC sends the list of its characters, and an alt's bags, bank and gear come when you click it",
