@@ -701,8 +701,13 @@ ns:On("ENCOUNTER_END", function(id, name, _, _, success)
       run.bosses = run.bosses + 1
     end
   elseif success == 0 then
-    run.wipes = (run.wipes or 0) + 1
-    if okName then run.tries = run.tries or {} run.tries[name] = (run.tries[name] or 0) + 1 end
+    -- (1.5.3) the game also ends an encounter "failed" when a boss resets or leashes, or a scripted
+    -- event restarts, with nobody dead. A wipe is a failed pull where at least half the group died.
+    local size = math.max(1, tonumber(ns.S(GetNumGroupMembers)) or 1)
+    if fightDeaths >= math.ceil(size / 2) then
+      run.wipes = (run.wipes or 0) + 1
+      if okName then run.tries = run.tries or {} run.tries[name] = (run.tries[name] or 0) + 1 end
+    end
   end
   ns:Fire("PULSE")
 end)
