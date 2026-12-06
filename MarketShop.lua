@@ -63,7 +63,31 @@ end
 function SL.Toggle(list, id)
   for _, it in ipairs(list.items) do if it.id == id then it.off = not it.off or nil end end
 end
-function SL.SetCrafts(list, n) list.crafts = math.max(1, math.min(99, math.floor(tonumber(n) or 1))) end
+function SL.SetCrafts(list, n)
+  list.crafts = math.max(1, math.min(99, math.floor(tonumber(n) or 1)))
+  -- (1.5.2) amounts typed by hand on a recipe list follow the recipe again
+  for _, it in ipairs(list.items) do it.need = nil end
+end
+-- (1.5.2) how many of an item the list needs, set by hand (on a list from a recipe it overrides the
+-- recipe's amount until the number of crafts changes)
+function SL.SetNeed(list, id, need)
+  need = math.max(1, math.min(9999, math.floor(tonumber(need) or 1)))
+  for _, it in ipairs(list.items) do
+    if it.id == id then
+      if list.recipe then it.need = need else it.n, it.need = need, nil end
+    end
+  end
+end
+-- "20 enchanted leather", "20x enchanted leather", "enchanted leather x20", "enchanted leather x 20":
+-- the amount and the rest (amount 1 when none is given)
+function SL.SplitQty(text)
+  text = tostring(text or ""):gsub("\195\151", "x")
+  local n, rest = text:match("^%s*(%d+)%s*[xX]?%s+(.-)%s*$")
+  if not n then n, rest = text:match("^%s*(%d+)[xX](.-)%s*$") end
+  if not n then rest, n = text:match("^%s*(.-)%s*[xX]%s*(%d+)%s*$") end
+  if n and rest and rest ~= "" then return math.max(1, math.min(9999, tonumber(n))), rest end
+  return 1, (text:gsub("^%s+", ""):gsub("%s+$", ""))
+end
 
 ---------------------------------------------------------------------------
 -- recipes: yours and the gang's (shared as recipe numbers); their mats from the game's recipe data
@@ -245,7 +269,7 @@ SL.CostOf = costOf
 -- state: "have" (got enough), "priced", "guard" (far over the usual price), "none" (nothing up),
 -- "unknown" (not asked yet / auction house closed)
 function SL.Row(list, it)
-  local need = it.n * (list.recipe and (list.crafts or 1) or 1)
+  local need = it.need or (it.n * (list.recipe and (list.crafts or 1) or 1))
   local got = have(it.id)
   local buy = math.max(0, need - got)
   local req = AH.ShopReq({ id = it.id })

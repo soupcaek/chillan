@@ -289,7 +289,7 @@ end
 local SUG_N, SUG_H = 8, 24
 -- (1.4.91) source(text) → items, for suggestions not from the auction house (recipes): each item
 -- { name, icon, quality, sub (grey, before the right text), right }
-local function attachSuggest(box, onPick, source, width)
+local function attachSuggest(box, onPick, source, width, strip)
   local eb = box.edit or box
   local d = UI.Panel(box, C.panel, C.line, true)
   d:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -386,6 +386,8 @@ local function attachSuggest(box, onPick, source, width)
   eb:HookScript("OnTextChanged", function(_, user)
     if not user then return end
     local t = eb:GetText() or ""
+    -- (1.5.2) "20 enchanted leather": suggest on the name, not the amount
+    if strip then t = strip(t) end
     if #t < (source and 2 or 3) then if not source then AH.Suggest("") end d:Hide() return end
     d.sel = 0
     d:Open(t)
@@ -1661,7 +1663,11 @@ function W:BuildShopping(p)
   -- an item
   S.item = edit(S.listsP.body, SHOP_LEFT - 20, "Add an item", function() W:ShopAddItem() end)
   S.item:SetPoint("BOTTOMLEFT", 0, 48)
-  attachSuggest(S.item, function(x) S.item:SetText(x.name or "") W:ShopAddItem(x.itemID or mkeyOf(x)) end)
+  attachSuggest(S.item, function(x)
+    local n = SL.SplitQty(S.item:GetText())
+    S.item:SetText(x.name or "")
+    W:ShopAddItem(x.itemID or mkeyOf(x), n)
+  end, nil, nil, function(t) local _, rest = SL.SplitQty(t) return rest end)
   S.msg = UI.Text(S.listsP.body, 11, nil, C.dim)
   S.msg:SetPoint("BOTTOMLEFT", 2, 0)
   S.msg:SetPoint("RIGHT", S.listsP.body, "RIGHT", 0, 0)
@@ -1713,6 +1719,7 @@ function W:BuildShopping(p)
     end
     if row.off and row.buy > 0 then label = dim((name or ("item " .. row.id)) .. "  left out") end
     r:Set(icon, label, tostring(row.need), tostring(row.have), row.buy > 0 and tostring(row.buy) or dim("—"), each, cost)
+    W.NeedCell(r, row)
     r:Mark(row.buy > 0 and not row.off and row.state == "priced")
     r:SetAlpha(row.state == "have" and 0.55 or 1)
   end, function(row, button, rowFrame)
@@ -1813,23 +1820,83 @@ function W:ShopAddRecipe(rid, by)
   self:DrawShopping()
 end
 
-function W:ShopAddItem(pickedID)
+function W:ShopAddItem(pickedID, qty)
   local S = self.shopL
   local SL = ns.Shop
   if not pickedID and S.item.sug and S.item.sug:PickCurrent() then return end
-  local id = pickedID or W.ResolveItem(S.item:GetText())
-  if not id and AH.sug and AH.sug.list and AH.sug.list[1] and AH.SugRank(AH.sug.list[1].name, S.item:GetText():lower()) <= 1 then
+  -- (1.5.2) an amount in front or behind: "20 enchanted leather", "enchanted leather x20"
+  local n, rest = SL.SplitQty(S.item:GetText())
+  n = qty or n
+  local id = pickedID or W.ResolveItem(rest)
+  if not id and AH.sug and AH.sug.list and AH.sug.list[1] and AH.SugRank(AH.sug.list[1].name, rest:lower()) <= 1 then
     id = AH.sug.list[1].itemID
   end
   if not id then S.msg:SetText(ns.Colorize("No match. Pick one from the list as you type, or shift-click the item.", C.red)) return end
   if S.item.sug then S.item.sug:Hide() end
   local l = SL.Cur() or SL.New("Shopping")
-  SL.AddItem(l, tonumber(id) or id, 1)
+  SL.AddItem(l, tonumber(id) or id, n)
   S.item:SetText("")
   S.item.edit:ClearFocus()
-  S.msg:SetText(dim("Added. Right-click a row to remove it."))
+  S.msg:SetText(dim("Added" .. (n > 1 and (" " .. n) or "") .. ". Click Need to change the amount, right-click a row to remove it."))
   if AH.open then AH.Ask(AH.ShopReq({ id = tonumber(id) or id }), function() W:DrawShopping() end, true, true) end
   self:DrawShopping()
+end
+
+-- (1.5.2) the Need number on a Shopping row: click to type an amount, or scroll it up and down
+-- (shift: by 5)
+function W.NeedCell(r, row)
+  local SL = ns.Shop
+  local c = r.needCell
+  if not c then
+    c = CreateFrame("Button", nil, r)
+    c:SetPoint("TOPRIGHT", r.cols[1], "TOPRIGHT", 4, 2)
+    c:SetPoint("BOTTOMRIGHT", r.cols[1], "BOTTOMRIGHT", 4, -2)
+    c:SetWidth(40)
+    c:SetFrameLevel(r:GetFrameLevel() + 2)
+    c.bg = UI.Panel(c, C.field or C.input, C.btnLine or C.line, true)
+    c.bg:SetAllPoints()
+    c.bg:SetFrameLevel(r:GetFrameLevel() + 1)
+    c.t = UI.Text(c, 12, "semi", C.text)
+    c.t:SetPoint("CENTER", 0, 0)
+    c:EnableMouseWheel(true)
+    local function set(v)
+      local l = SL.Cur()
+      if l and c.id then SL.SetNeed(l, c.id, v) W:DrawShopping() end
+    end
+    c:SetScript("OnMouseWheel", function(self, d) set((self.need or 1) + d * (IsShiftKeyDown() and 5 or 1)) end)
+    c:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText("Click to type an amount · scroll to change it")
+      GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    c.box = CreateFrame("EditBox", nil, c)
+    c.box:SetAllPoints()
+    c.box:SetFont(ns.FONT, 12, "")
+    c.box:SetJustifyH("CENTER")
+    c.box:SetNumeric(true)
+    c.box:SetMaxLetters(4)
+    c.box:SetAutoFocus(false)
+    c.box:SetTextColor(hex(C.text))
+    c.box:Hide()
+    c.box:SetScript("OnEnterPressed", function(self) local v = tonumber(self:GetText()) self:ClearFocus() if v and v > 0 then set(v) end end)
+    c.box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    c.box:SetScript("OnEditFocusLost", function(self) self:Hide() c.t:Show() end)
+    c:SetScript("OnClick", function(self)
+      self.box:SetText(tostring(self.need or ""))
+      self.box:Show()
+      self.t:Hide()
+      self.box:SetFocus()
+      self.box:HighlightText()
+    end)
+    r.needCell = c
+  end
+  c.id, c.need = row.id, row.need
+  c.box:Hide()
+  c.t:SetText(tostring(row.need))
+  c.t:Show()
+  r.cols[1]:SetText("")
+  c:Show()
 end
 
 function W:ShopStep(onlySelected)

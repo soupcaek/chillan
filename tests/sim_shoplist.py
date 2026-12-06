@@ -87,6 +87,27 @@ check("Shopping is tab 3 and draws", LA.eval('ADDON_NS.MarketWin.shopL ~= nil an
 LA.execute('ADDON_NS.Shop.SetCur(1) ADDON_NS.MarketWin:DrawShopping()')
 lbl = LA.eval('ADDON_NS.MarketWin.shopL.buySel.label:GetText()')
 check("Buy selected button counts the checked rows (%s)" % lbl, lbl.startswith("Buy selected"))
+# (1.5.2) amounts: typed with the name, or set on the row
+for txt, want in [("20 enchanted leather", "20|enchanted leather"), ("20x enchanted leather", "20|enchanted leather"),
+                  ("enchanted leather x20", "20|enchanted leather"), ("enchanted leather x 4", "4|enchanted leather"),
+                  ("Mooncloth", "1|Mooncloth"), ("3 x Thorium Bar", "3|Thorium Bar")]:
+    got = LA.eval('(function() local n, r = ADDON_NS.Shop.SplitQty(%r) return n .. "|" .. r end)()' % txt)
+    check("'%s' -> %s (%s)" % (txt, want, got), got == want)
+LA.execute('ADDON_NS.Shop.SetCur(ADDON_NS.Shop.Index and 1 or 1) local l = ADDON_NS.FLASK ADDON_NS.Shop.SetNeed(l, 7002, 20)')
+check("Need set by hand on an item list", LA.eval('ADDON_NS.Shop.Row(ADDON_NS.FLASK, ADDON_NS.FLASK.items[1]).need') == 20)
+LA.execute('local l = ADDON_NS.CRUS ADDON_NS.Shop.SetNeed(l, 14344, 7)')
+check("on a recipe list it overrides the recipe", LA.eval('ADDON_NS.Shop.Row(ADDON_NS.CRUS, ADDON_NS.CRUS.items[1]).need') == 7)
+LA.execute('ADDON_NS.Shop.SetCrafts(ADDON_NS.CRUS, 2)')
+check("until the crafts change: back to 4 x 2", LA.eval('ADDON_NS.Shop.Row(ADDON_NS.CRUS, ADDON_NS.CRUS.items[1]).need') == 8)
+# typing "5 thorium bar" in the box adds 5
+LA.execute('ADDON_NS.MarketWin.ResolveItem = function(t) if t:lower() == "thorium bar" then return 7001 end end')
+cnt = 'ADDON_NS.Shop.Cur() and (function() for _, it in ipairs(ADDON_NS.Shop.Cur().items) do if it.id == 7001 then return it.n end end return 0 end)() or 0'
+before = LA.eval(cnt)
+LA.execute('local S = ADDON_NS.MarketWin.shopL S.item:SetText("5 thorium bar") ADDON_NS.MarketWin:ShopAddItem()')
+got = -before + LA.eval('(function() local l = ADDON_NS.Shop.Cur() for _, it in ipairs(l.items) do if it.id == 7001 then return it.n end end return 0 end)()')
+check("'5 thorium bar' adds 5 (%s)" % got, got == 5)
+LA.execute('ADDON_NS.MarketWin:DrawShopping()')
+check("the Need cell is there to click", LA.eval('(function() for _, r in ipairs(ADDON_NS.MarketWin.shopL.rows.rows or {}) do if r.needCell and r.needCell:IsShown() then return true end end return false end)()') == True)
 LA.execute('ADDON_NS.MarketWin:Show(5)'); run(1)
 check("Item Tracker moved to tab 5", LA.eval('ADDON_NS.MarketWin.pages[5]:IsShown()') == True)
 errors(A, "shop")
