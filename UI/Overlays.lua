@@ -227,12 +227,12 @@ function O:BaseWidth()
   local m = self.minibar
   local w = (m and m.naturalW) or 0
   local E = ns.EventWindow
-  if ns.db.settings.evDocked and E and E.frame and E.frame:IsShown() then
-    -- attached: the width you dragged to (default ~372), never below what the bar needs or the limits
-    local want = ns.db.settings.evDockW or 300
-    want = math.max(E.DOCK_MIN_W or 270, math.min(E.DOCK_MAX_W or 700, want))
-    w = math.max(w, want)
-  end
+  -- the width you dragged the attached chat to, never below what the bar needs or the limits.
+  -- (1.5.3) the same with the chat detached or closed: the bar used to shrink to its narrowest and
+  -- cut the tiles' labels off
+  local want = ns.db.settings.evDockW or 340
+  want = math.max((E and E.DOCK_MIN_W) or 270, math.min((E and E.DOCK_MAX_W) or 700, want))
+  w = math.max(w, want)
   return w
 end
 
@@ -315,7 +315,10 @@ function O:UpdateGroup()
   end
   m.panel:ClearAllPoints()
   m.panel:SetPoint("TOPLEFT", m, "TOPLEFT")
-  m.panel:SetPoint("BOTTOMRIGHT", last, "BOTTOMRIGHT")
+  -- (1.5.3) a card at the bottom (the chat detached or closed): room under its border, like the
+  -- chat window gives it when attached
+  local endsOnCard = (Wf and last == Wf) or (ns.NowCard and last == ns.NowCard.frame)
+  m.panel:SetPoint("BOTTOMRIGHT", last, "BOTTOMRIGHT", 0, endsOnCard and -8 or 0)
   if not m.divider then
     m.divider = m:CreateTexture(nil, "ARTWORK")
     m.divider:SetHeight(1)
