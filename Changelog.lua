@@ -2,6 +2,9 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.5.3", date = "06.12", items = {
+    "Wipes: only a failed pull where at least half the group died counts (a boss resetting or leashing no longer does)",
+    "With the chat detached or closed, the Chillan? bar keeps its width and the last card isn't cut off at the bottom" } },
   { v = "1.5.2", date = "06.12", items = {
     "Shopping: type an amount with the item, like \"20 enchanted leather\" or \"enchanted leather x20\"",
     "Shopping: click the Need number on a row to type an amount, or scroll over it (shift: by 5)" } },
