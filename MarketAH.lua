@@ -258,6 +258,14 @@ local function send(a)
   return true
 end
 
+-- (1.5.5) background asks (warming prices) step aside while you're doing something: a post, a buy,
+-- picking an item. They wait until AH.Hold's time has passed, and never while a post or buy is on.
+local holdUntil = 0
+function AH.Hold(sec) holdUntil = math.max(holdUntil, GetTime() + (sec or 3)) C_Timer.After((sec or 3) + 0.05, function() pump() end) end
+function AH.Held() return GetTime() < holdUntil end
+local function busyHands()
+  return (AH.PostWaiting and AH.PostWaiting()) or (AH.buy and AH.buy.state) or false
+end
 pump = function()
   if not AH.Modern() then return end
   if active or #queue == 0 or not AH.open then return end
@@ -265,7 +273,14 @@ pump = function()
     C_Timer.After(0.5, pump)
     return
   end
-  active = table.remove(queue, 1)
+  -- the first ask you made yourself goes first; a background one only when your hands are free
+  local pick
+  for i, q in ipairs(queue) do if q.urgent then pick = i break end end
+  if not pick then
+    if GetTime() < holdUntil or busyHands() then C_Timer.After(0.5, pump) return end
+    pick = 1
+  end
+  active = table.remove(queue, pick)
   gen = gen + 1
   local my = gen
   if not pcall(send, active) then return finish("noanswer") end
@@ -284,13 +299,14 @@ function AH.Ask(req, cb, force, urgent)
     if cb then active.cbs = active.cbs or {} table.insert(active.cbs, cb) end
     return
   end
-  for _, q in ipairs(queue) do
+  for i, q in ipairs(queue) do
     if q.key == req.key then
       if cb then q.cbs = q.cbs or {} table.insert(q.cbs, cb) end
+      if urgent and not q.urgent then q.urgent = true table.remove(queue, i) table.insert(queue, 1, q) pump() end
       return
     end
   end
-  local a = { key = req.key, itemID = req.itemID, commodity = req.commodity, itemKey = req.itemKey, bagEntry = req.bagEntry, cbs = cb and { cb } or nil }
+  local a = { key = req.key, itemID = req.itemID, commodity = req.commodity, itemKey = req.itemKey, bagEntry = req.bagEntry, cbs = cb and { cb } or nil, urgent = urgent and true or nil }
   if urgent then table.insert(queue, 1, a) else queue[#queue + 1] = a end
   pump()
 end
@@ -587,6 +603,7 @@ function AH.Deposit(e, qty, duration)
 end
 -- must run from a click
 function AH.Post(e, qty, price, duration, cb)
+  AH.Hold(4)
   if not AH.CanPost() then return false end
   local loc = AH.Location(e)
   if not loc then return false end
@@ -652,6 +669,7 @@ function AH.Buying() return buy.state, buy.total, buy.key end
 -- step 1 for a commodity (a click): the game quotes the price
 function AH.Quote(key, itemID, qty, unit, cb)
   if buy.state then return false end
+  AH.Hold(6)
   buy.state, buy.itemID, buy.qty, buy.key, buy.total, buy.auctionID, buy.cb = "quoting", itemID, qty, key, nil, nil, cb
   buyTimer()
   C_AuctionHouse.StartCommoditiesPurchase(itemID, qty, unit)
@@ -668,6 +686,7 @@ end
 -- an item (not a commodity): one auction at its buyout, one click
 function AH.BuyItem(key, auctionID, price, cb)
   if buy.state then return false end
+  AH.Hold(4)
   buy.state, buy.itemID, buy.qty, buy.key, buy.total, buy.auctionID, buy.cb = "buying", nil, 1, key, price, auctionID, cb
   buyTimer()
   C_AuctionHouse.PlaceBid(auctionID, price)

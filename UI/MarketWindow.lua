@@ -1049,16 +1049,24 @@ end
 -- gets the auction house's price in the background, not only the one you select, so the prices don't
 -- change as you go down the list. Asked one at a time behind anything you click, again every 3 minutes.
 W.WARM_EVERY = 180
+-- (1.5.5) answers from the background come one by one; the window redraws once per half second for
+-- them instead of once per answer (a full Sell redraw per answer made everything feel slow)
+local warmRedraw
+function W.SoonRedraw()
+  if warmRedraw then return end
+  warmRedraw = true
+  C_Timer.After(1, function()
+    warmRedraw = nil
+    if W.frame and W.frame:IsShown() then W.bagsDirty = true W:OnChange("listing") end
+  end)
+end
 function W:WarmSell()
   if not AH.open or self.tab ~= 1 then return end
   local t = GetTime()
   if self.warmAt and t - self.warmAt < W.WARM_EVERY and self.warmN == #(self.sellQueue or {}) + #(self.vendQueue or {}) then return end
   self.warmAt = t
   self.warmN = #(self.sellQueue or {}) + #(self.vendQueue or {})
-  local function back()
-    W.bagsDirty = true
-    W:OnChange("listing")
-  end
+  local function back() W.SoonRedraw() end
   for _, list in ipairs({ self.sellQueue or {}, self.vendQueue or {} }) do
     for _, e in ipairs(list) do pcall(AH.Ask, self:SellReq(e), back, false, false) end
   end
@@ -1067,6 +1075,7 @@ end
 function W:SelectSell(e, quiet)
   local s = self.sell
   s.cur = e
+  if not quiet then AH.Hold(4) end
   s.userPrice, s.userQty, s.armed = nil, nil, nil
   s.qty:SetText(tostring(e.count))
   s.price:SetText("")
@@ -2088,7 +2097,7 @@ function W:Warm(tag, reqs)
   local t = GetTime()
   if w and t - w.at < W.WARM_EVERY and w.n == #reqs then return end
   self.warm[tag] = { at = t, n = #reqs }
-  local function back() if W.frame and W.frame:IsShown() then W:OnChange("listing") end end
+  local function back() W.SoonRedraw() end
   for _, req in ipairs(reqs) do pcall(AH.Ask, req, back, false, false) end
 end
 
@@ -2097,12 +2106,10 @@ function W:DrawShopping()
   if not S then return end
   local SL = ns.Shop
   if AH.open then
+    -- (1.5.5) the list you're looking at (every list at once kept the auction house busy for minutes)
     local reqs, cur = {}, SL.Cur()
-    for _, l in ipairs(SL.Lists()) do
-      if l == cur then for _, it in ipairs(l.items) do table.insert(reqs, 1, AH.ShopReq({ id = it.id })) end
-      else for _, it in ipairs(l.items) do reqs[#reqs + 1] = AH.ShopReq({ id = it.id }) end end
-    end
-    self:Warm("shopping", reqs)
+    for _, it in ipairs(cur and cur.items or {}) do reqs[#reqs + 1] = AH.ShopReq({ id = it.id }) end
+    self:Warm("shopping:" .. tostring(cur and cur.name), reqs)
   end
   S.DrawLists()
   if S.lastCur ~= SL.Cur() then S.lastCur = SL.Cur() S.ShowCur() end

@@ -124,7 +124,7 @@ LA.execute('''OWNED = {
   { auctionID = 103, itemKey = { itemID = 3858, itemLevel = 0, itemSuffix = 0 }, quantity = 4, buyoutAmount = 6000, status = 1, timeLeftSeconds = 3000 } }
 FIRE("OWNED_AUCTIONS_UPDATED")
 ADDON_NS.MarketWin:Show(4)''')
-for _ in range(5):
+for _ in range(12):
     LA.execute('if SENT[#SENT] then ANSWER() end'); run(2)
 st = LA.eval('(function() local o = {} for _, x in ipairs(ADDON_NS.AH.owned) do o[#o+1] = x.itemID .. ":" .. tostring((ADDON_NS.AH.Status(x))) end return table.concat(o, ", ") end)()')
 print("statuses:", st)
