@@ -45,6 +45,104 @@ function SL.Rename(i, name)
   if l and name and name ~= "" then l.name = name end
 end
 
+---------------------------------------------------------------------------
+-- (1.5.4) categories and order. A list's category comes from what it makes (enchants, gear,
+-- consumables) unless you moved it; the categories' order and which are folded are yours.
+---------------------------------------------------------------------------
+SL.DEFAULT_CATS = { "Enchants", "Gear", "Consumables", "Other" }
+function SL.AutoCat(list)
+  if list.recipe then
+    local info = SL.RecipeInfo and SL.RecipeInfo(list.recipe)
+    local prof = info and info.prof
+    if prof == "Enchanting" or (list.name or ""):find("^Enchant ") then return "Enchants" end
+    local out = list.out or (info and info.out)
+    if out then
+      local ok, _, _, _, _, _, classID = pcall(C_Item.GetItemInfoInstant, out)
+      if ok and classID == 0 then return "Consumables" end
+      if ok and (classID == 2 or classID == 4) then return "Gear" end
+    end
+    if prof == "Alchemy" or prof == "Cooking" or prof == "First Aid" then return "Consumables" end
+    if prof == "Blacksmithing" or prof == "Leatherworking" or prof == "Tailoring" then return "Gear" end
+  end
+  return "Other"
+end
+function SL.CatOf(list)
+  if not list.cat then list.cat = SL.AutoCat(list) end
+  return list.cat
+end
+-- { { name, closed, lists = { { list, index } } } } in your order; empty categories you made stay
+function SL.Groups()
+  local d = db()
+  d.catOrder = d.catOrder or {}
+  d.catClosed = d.catClosed or {}
+  local seen, order = {}, {}
+  for _, c in ipairs(d.catOrder) do if not seen[c] then seen[c] = true order[#order + 1] = c end end
+  for _, l in ipairs(d.lists) do
+    local c = SL.CatOf(l)
+    if not seen[c] then
+      seen[c] = true
+      -- a new one goes where the default order puts it ("Other" last)
+      local pos = #order + 1
+      for di, dc in ipairs(SL.DEFAULT_CATS) do
+        if dc == c then
+          for oi, oc in ipairs(order) do
+            for dj, dd in ipairs(SL.DEFAULT_CATS) do if dd == oc and dj > di and oi < pos then pos = oi end end
+          end
+        end
+      end
+      if c ~= "Other" then for oi, oc in ipairs(order) do if oc == "Other" and oi < pos then pos = oi end end end
+      table.insert(order, pos, c)
+    end
+  end
+  d.catOrder = order
+  local by, out = {}, {}
+  for _, c in ipairs(order) do by[c] = { name = c, closed = d.catClosed[c] and true or false, lists = {} } out[#out + 1] = by[c] end
+  for i, l in ipairs(d.lists) do table.insert(by[SL.CatOf(l)].lists, { list = l, index = i }) end
+  return out
+end
+function SL.ToggleCat(name) local d = db() d.catClosed = d.catClosed or {} d.catClosed[name] = not d.catClosed[name] or nil end
+function SL.NewCat(name)
+  name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if name == "" then return end
+  SL.Groups()
+  local d = db()
+  for _, c in ipairs(d.catOrder) do if c == name then return name end end
+  table.insert(d.catOrder, name)
+  return name
+end
+function SL.RenameCat(old, new)
+  new = tostring(new or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if new == "" or new == old then return end
+  local d = db()
+  for _, l in ipairs(d.lists) do if SL.CatOf(l) == old then l.cat = new end end
+  for i, c in ipairs(d.catOrder or {}) do if c == old then d.catOrder[i] = new end end
+  if d.catClosed then d.catClosed[new], d.catClosed[old] = d.catClosed[old], nil end
+end
+function SL.DeleteCat(name)
+  local d = db()
+  for _, l in ipairs(d.lists) do if SL.CatOf(l) == name then l.cat = "Other" end end
+  for i = #(d.catOrder or {}), 1, -1 do if d.catOrder[i] == name then table.remove(d.catOrder, i) end end
+end
+-- move a list: before the list at array index `before` (nil: to the end of the category), into `cat`
+function SL.MoveList(from, before, cat)
+  local d = db()
+  local l = d.lists[from]
+  if not l then return end
+  local cur = d.lists[d.listCur]
+  local target = before and d.lists[before]
+  table.remove(d.lists, from)
+  l.cat = cat or SL.CatOf(l)
+  local pos
+  if target and target ~= l then
+    for i, x in ipairs(d.lists) do if x == target then pos = i end end
+  else
+    -- after the category's last list
+    for i, x in ipairs(d.lists) do if SL.CatOf(x) == l.cat then pos = i + 1 end end
+  end
+  table.insert(d.lists, pos or (#d.lists + 1), l)
+  for i, x in ipairs(d.lists) do if x == cur then d.listCur = i end end
+end
+
 -- an item on a list: n per craft (lists without a recipe count crafts as 1)
 function SL.AddItem(list, id, n)
   list = list or SL.Cur() or SL.New()
@@ -268,15 +366,39 @@ SL.CostOf = costOf
 
 -- state: "have" (got enough), "priced", "guard" (far over the usual price), "none" (nothing up),
 -- "unknown" (not asked yet / auction house closed)
+-- (1.5.4) bought through the list but not in your bags yet (bought auctions come by mail): counted
+-- as yours until your bags and bank show them, so the next click goes on to the next row instead
+-- of buying the same thing again. A month at most (mail expires).
+function SL.Pending(it)
+  if not it.pend or it.pend <= 0 then return 0 end
+  if it.pendAt and ns.Now() - it.pendAt > 30 * 86400 then it.pend, it.pendBase, it.pendAt = nil, nil, nil return 0 end
+  local arrived = math.max(0, have(it.id) - (it.pendBase or 0))
+  local left = it.pend - arrived
+  if left <= 0 then it.pend, it.pendBase, it.pendAt = nil, nil, nil return 0 end
+  return left
+end
+function SL.NoteBought(list, id, qty)
+  for _, it in ipairs(list and list.items or {}) do
+    if it.id == id then
+      local left = SL.Pending(it)
+      it.pendBase = have(id)
+      it.pend = left + (qty or 0)
+      it.pendAt = ns.Now()
+      return
+    end
+  end
+end
+
 function SL.Row(list, it)
   local need = it.need or (it.n * (list.recipe and (list.crafts or 1) or 1))
-  local got = have(it.id)
+  local mail = SL.Pending(it)
+  local got = have(it.id) + mail
   local buy = math.max(0, need - got)
   local req = AH.ShopReq({ id = it.id })
   local L = AH.Listing(req.key)
   local usual = ns.Market and ns.Market.Get and ns.Market:Get(it.id)
   usual = usual and usual.v
-  local row = { id = it.id, need = need, have = got, buy = buy, req = req, off = it.off, usual = usual }
+  local row = { id = it.id, need = need, have = got, mail = mail, buy = buy, req = req, off = it.off, usual = usual }
   if buy == 0 then row.state = "have" return row end
   if not L or not L.rows then
     row.state = "unknown"
@@ -339,15 +461,22 @@ function SL.Step(list, onlySelected, after)
   local r = SL.Next(list, onlySelected)
   if not r or not AH.open then return nil end
   local req = r.req
-  local function done(ok) C_Timer.After(0.3, function() AH.Ask(req, after, true, true) end) end
+  local qty = 0
+  local function done(ok)
+    if ok then SL.NoteBought(list, r.id, qty) end
+    C_Timer.After(0.3, function() AH.Ask(req, after, true, true) end)
+    if after then pcall(after) end
+  end
   if req.commodity then
     local _, got = costOf(AH.Listing(req.key).rows, r.buy)
     if got <= 0 then return nil end
+    qty = got
     AH.Quote(req.key, req.itemID, got, nil, done)
     return "quote", r
   end
   for _, row in ipairs(AH.Listing(req.key).rows or {}) do
     if row.auctionID and (row.qty or 0) > (row.own or 0) then
+      qty = row.qty or 1
       AH.BuyItem(req.key, row.auctionID, row.price, done)
       return "item", r
     end
@@ -357,6 +486,6 @@ end
 -- ask the auction house for every row still to buy
 function SL.Check(list, cb, force)
   for _, it in ipairs(list and list.items or {}) do
-    if have(it.id) < it.n * (list.recipe and (list.crafts or 1) or 1) then AH.Ask(AH.ShopReq({ id = it.id }), cb, force or false) end
+    if have(it.id) + SL.Pending(it) < (it.need or it.n * (list.recipe and (list.crafts or 1) or 1)) then AH.Ask(AH.ShopReq({ id = it.id }), cb, force or false) end
   end
 end

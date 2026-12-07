@@ -1578,65 +1578,237 @@ function W:BuildShopping(p)
   S.listsP:SetPoint("BOTTOMLEFT", 0, 0)
   S.listsP:SetWidth(SHOP_LEFT)
   -- (1.4.91) two lines a list: its name, then items · crafts · what's left to buy
-  S.lrows = {}
-  local LH = 40
+  -- (1.5.4) grouped in folding categories, scrolling, and dragged into the order you want
+  S.lrows, S.lheads = {}, {}
+  local LH, HH = 40, 22
+  local LW = SHOP_LEFT - 20
+  S.lscroll = CreateFrame("ScrollFrame", nil, S.listsP.body)
+  S.lscroll:SetPoint("TOPLEFT", 0, 0)
+  S.lscroll:SetPoint("BOTTOMRIGHT", S.listsP.body, "BOTTOMRIGHT", 0, 150)
+  S.lcontent = CreateFrame("Frame", nil, S.lscroll)
+  S.lcontent:SetSize(LW, 10)
+  S.lscroll:SetScrollChild(S.lcontent)
+  S.lscroll:EnableMouseWheel(true)
+  local function clampScroll(v)
+    local max = math.max(0, (S.lcontent:GetHeight() or 0) - (S.lscroll:GetHeight() or 0))
+    return math.max(0, math.min(max, v))
+  end
+  S.lscroll:SetScript("OnMouseWheel", function(self, d) self:SetVerticalScroll(clampScroll(self:GetVerticalScroll() - d * 44)) end)
+  S.dropLine = S.lcontent:CreateTexture(nil, "OVERLAY")
+  S.dropLine:SetHeight(2)
+  S.dropLine:SetColorTexture(hex(C.accent))
+  S.dropLine:Hide()
+
+  -- where a dragged list would land: { cat, before (array index or nil = end of the category), y }
+  local function dropTarget()
+    local _, cy = GetCursorPosition()
+    local top = S.lcontent:GetTop()
+    if not top or not cy then return nil end
+    local ry = top - cy / (S.lcontent:GetEffectiveScale() or 1)
+    local vis = S.vis or {}
+    for k, v in ipairs(vis) do
+      if ry < v.y + v.h then
+        if v.kind == "head" then
+          local nx = vis[k + 1]
+          return { cat = v.cat, before = (nx and nx.kind == "list" and nx.cat == v.cat) and nx.idx or nil, y = v.y + v.h }
+        end
+        if ry < v.y + v.h / 2 then return { cat = v.cat, before = v.idx, y = v.y - 1 } end
+        local nx = vis[k + 1]
+        return { cat = v.cat, before = (nx and nx.kind == "list" and nx.cat == v.cat) and nx.idx or nil, y = v.y + v.h + 1 }
+      end
+    end
+    local last = vis[#vis]
+    return last and { cat = last.cat, before = nil, y = last.y + last.h + 1 } or nil
+  end
+  S.DropTarget = dropTarget
+  local function onDragUpdate()
+    local t = S.drag and dropTarget()
+    if not t then S.dropLine:Hide() return end
+    S.drag.target = t
+    S.dropLine:ClearAllPoints()
+    S.dropLine:SetPoint("TOPLEFT", S.lcontent, "TOPLEFT", 0, -t.y)
+    S.dropLine:SetPoint("TOPRIGHT", S.lcontent, "TOPRIGHT", 0, -t.y)
+    S.dropLine:Show()
+  end
+
+  local function catMenu(anchor, l, idx)
+    local items = {}
+    for _, g in ipairs(SL.Groups()) do
+      if g.name ~= SL.CatOf(l) then
+        items[#items + 1] = { text = g.name, func = function() SL.MoveList(idx, nil, g.name) W:DrawShopping() end }
+      end
+    end
+    items[#items + 1] = { text = "New category …", func = function()
+      UI.Prompt("New category", { { label = "Name", placeholder = "Flasks" } }, function(v)
+        local c = SL.NewCat(v)
+        if c then SL.MoveList(idx, nil, c) end
+        W:DrawShopping()
+      end)
+    end }
+    UI.Menu(anchor, items)
+  end
+
+  local function listRow(i)
+    local r = S.lrows[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, S.lcontent)
+    r:SetHeight(LH)
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r:RegisterForDrag("LeftButton")
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetAllPoints()
+    r.bar = r:CreateTexture(nil, "ARTWORK")
+    r.bar:SetPoint("TOPLEFT") r.bar:SetPoint("BOTTOMLEFT") r.bar:SetWidth(3)
+    r.bar:SetColorTexture(hex(C.accent))
+    r.name = UI.Text(r, 13, "semi", C.text)
+    r.name:SetPoint("TOPLEFT", 12, -6) r.name:SetPoint("RIGHT", -8, 0)
+    r.name:SetJustifyH("LEFT") r.name:SetWordWrap(false)
+    r.sub = UI.Text(r, 11, nil, C.muted)
+    r.sub:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3) r.sub:SetPoint("RIGHT", -8, 0)
+    r.sub:SetJustifyH("LEFT") r.sub:SetWordWrap(false)
+    r:SetScript("OnEnter", function(self) if not self.cur then self.bg:SetColorTexture(1, 1, 1, 0.04) end end)
+    r:SetScript("OnLeave", function(self) if not self.cur then self.bg:SetColorTexture(0, 0, 0, 0) end end)
+    r:SetScript("OnDragStart", function(self)
+      S.drag = { idx = self.idx }
+      self:SetAlpha(0.45)
+      S.lcontent:SetScript("OnUpdate", onDragUpdate)
+    end)
+    r:SetScript("OnDragStop", function(self)
+      self:SetAlpha(1)
+      S.lcontent:SetScript("OnUpdate", nil)
+      S.dropLine:Hide()
+      local d = S.drag
+      S.drag = nil
+      local t = d and (d.target or dropTarget())
+      if t and d.idx then
+        SL.MoveList(d.idx, t.before ~= d.idx and t.before or nil, t.cat)
+        W:DrawShopping()
+      end
+    end)
+    r:SetScript("OnClick", function(self, button)
+      local idx = self.idx
+      local l = SL.Lists()[idx]
+      if not l then return end
+      if button == "RightButton" then
+        UI.Menu(self, {
+          { text = "Rename", func = function()
+            UI.Prompt("Rename the list", { { label = "Name", value = l.name } }, function(v) SL.Rename(idx, v) W:DrawShopping() end)
+          end },
+          { text = "Move to category …", func = function() catMenu(self, l, idx) end },
+          { text = "Delete the list", func = function() SL.Delete(idx) W:DrawShopping() end },
+        })
+        return
+      end
+      SL.SetCur(idx)
+      W:DrawShopping()
+    end)
+    S.lrows[i] = r
+    return r
+  end
+
+  local function headRow(i)
+    local h = S.lheads[i]
+    if h then return h end
+    h = CreateFrame("Button", nil, S.lcontent)
+    h:SetHeight(HH)
+    h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    h.chev = UI.Icon(h, "Up", 10, C.muted)
+    h.chev:SetPoint("LEFT", 4, 0)
+    h.t = UI.Text(h, 10, "bold", C.muted)
+    h.t:SetPoint("LEFT", 20, 0)
+    h.line = h:CreateTexture(nil, "ARTWORK")
+    h.line:SetColorTexture(hex(C.line))
+    h.line:SetHeight(1)
+    h.line:SetPoint("LEFT", h.t, "RIGHT", 8, 0)
+    h.line:SetPoint("RIGHT", -2, 0)
+    h:SetScript("OnEnter", function(self) self.t:SetTextColor(hex(C.text)) end)
+    h:SetScript("OnLeave", function(self) self.t:SetTextColor(hex(C.muted)) end)
+    h:SetScript("OnClick", function(self, button)
+      local cat = self.cat
+      if button == "RightButton" then
+        local items = {
+          { text = "Rename the category", func = function()
+            UI.Prompt("Rename the category", { { label = "Name", value = cat } }, function(v) SL.RenameCat(cat, v) W:DrawShopping() end)
+          end },
+          { text = "New category …", func = function()
+            UI.Prompt("New category", { { label = "Name", placeholder = "Flasks" } }, function(v) SL.NewCat(v) W:DrawShopping() end)
+          end },
+        }
+        if cat ~= "Other" then
+          items[#items + 1] = { text = "Delete the category (its lists go to Other)", func = function() SL.DeleteCat(cat) W:DrawShopping() end }
+        end
+        UI.Menu(self, items)
+        return
+      end
+      SL.ToggleCat(cat)
+      W:DrawShopping()
+    end)
+    S.lheads[i] = h
+    return h
+  end
+
   function S.DrawLists()
     local lists = SL.Lists()
     local _, cur = SL.Cur()
-    for i, l in ipairs(lists) do
-      local r = S.lrows[i]
-      if not r then
-        r = CreateFrame("Button", nil, S.listsP.body)
-        r:SetHeight(LH)
-        r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        r.bg = r:CreateTexture(nil, "BACKGROUND")
-        r.bg:SetAllPoints()
-        r.bar = r:CreateTexture(nil, "ARTWORK")
-        r.bar:SetPoint("TOPLEFT") r.bar:SetPoint("BOTTOMLEFT") r.bar:SetWidth(3)
-        r.bar:SetColorTexture(hex(C.accent))
-        r.name = UI.Text(r, 13, "semi", C.text)
-        r.name:SetPoint("TOPLEFT", 12, -6) r.name:SetPoint("RIGHT", -8, 0)
-        r.name:SetJustifyH("LEFT") r.name:SetWordWrap(false)
-        r.sub = UI.Text(r, 11, nil, C.muted)
-        r.sub:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3) r.sub:SetPoint("RIGHT", -8, 0)
-        r.sub:SetJustifyH("LEFT") r.sub:SetWordWrap(false)
-        r:SetScript("OnEnter", function(self) if not self.cur then self.bg:SetColorTexture(1, 1, 1, 0.04) end end)
-        r:SetScript("OnLeave", function(self) if not self.cur then self.bg:SetColorTexture(0, 0, 0, 0) end end)
-        r:SetScript("OnClick", function(self, button)
-          local idx = self.idx
-          local l = SL.Lists()[idx]
-          if not l then return end
-          if button == "RightButton" then
-            UI.Menu(self, {
-              { text = "Rename", func = function()
-                UI.Prompt("Rename the list", { { label = "Name", value = l.name } }, function(v) SL.Rename(idx, v) W:DrawShopping() end)
-              end },
-              { text = "Delete the list", func = function() SL.Delete(idx) W:DrawShopping() end },
-            })
-            return
-          end
-          SL.SetCur(idx)
-          W:DrawShopping()
-        end)
-        S.lrows[i] = r
+    local groups = SL.Groups()
+    local y, ri, hi = 0, 0, 0
+    S.vis = {}
+    for _, g in ipairs(groups) do
+      hi = hi + 1
+      local h = headRow(hi)
+      h.cat = g.name
+      h:ClearAllPoints()
+      h:SetPoint("TOPLEFT", 0, -y)
+      h:SetPoint("RIGHT", S.lcontent, "RIGHT", 0, 0)
+      h.t:SetText(g.name:upper() .. "  " .. #g.lists)
+      if h.chev.SetRotation then h.chev:SetRotation(g.closed and (-math.pi / 2) or math.pi) end
+      h:Show()
+      S.vis[#S.vis + 1] = { kind = "head", cat = g.name, y = y, h = HH }
+      y = y + HH + 2
+      if not g.closed then
+        for _, e in ipairs(g.lists) do
+          ri = ri + 1
+          local r = listRow(ri)
+          local l, i = e.list, e.index
+          r.idx, r.cur = i, i == cur
+          r:ClearAllPoints()
+          r:SetPoint("TOPLEFT", 0, -y)
+          r:SetPoint("RIGHT", S.lcontent, "RIGHT", 0, 0)
+          local t = SL.Totals(l)
+          r.name:SetText(l.name)
+          r.sub:SetText(#l.items .. (#l.items == 1 and " item" or " items") .. (l.recipe and (" · " .. (l.crafts or 1) .. (l.crafts == 1 and " craft" or " crafts")) or "")
+            .. "  ·  " .. (t.buy > 0 and (coins(t.buy) .. dim(" to buy")) or dim("nothing to buy")))
+          r.bg:SetColorTexture(1, 1, 1, r.cur and 0.07 or 0)
+          r.bar:SetShown(r.cur)
+          r:SetAlpha(1)
+          r:Show()
+          S.vis[#S.vis + 1] = { kind = "list", cat = g.name, idx = i, y = y, h = LH }
+          y = y + LH + 2
+        end
       end
-      r.idx, r.cur = i, i == cur
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", 0, -(i - 1) * (LH + 2))
-      r:SetPoint("RIGHT", S.listsP.body, "RIGHT", 0, 0)
-      local t = SL.Totals(l)
-      r.name:SetText(l.name)
-      r.sub:SetText(#l.items .. (#l.items == 1 and " item" or " items") .. (l.recipe and (" · " .. (l.crafts or 1) .. (l.crafts == 1 and " craft" or " crafts")) or "")
-        .. "  ·  " .. (t.buy > 0 and (coins(t.buy) .. dim(" to buy")) or dim("nothing to buy")))
-      r.bg:SetColorTexture(1, 1, 1, r.cur and 0.07 or 0)
-      r.bar:SetShown(r.cur)
-      r:Show()
+      y = y + 4
     end
-    for i = #lists + 1, #S.lrows do S.lrows[i]:Hide() end
+    for i = ri + 1, #S.lrows do S.lrows[i]:Hide() end
+    for i = hi + 1, #S.lheads do S.lheads[i]:Hide() end
+    S.lcontent:SetHeight(math.max(10, y))
+    S.lscroll:SetVerticalScroll(clampScroll(S.lscroll:GetVerticalScroll()))
     S.noLists = S.noLists or UI.Text(S.listsP.body, 12, nil, C.dim)
     S.noLists:SetPoint("TOPLEFT", 4, -8)
     S.noLists:SetText("No lists yet.")
     S.noLists:SetShown(#lists == 0)
+    for _, h in ipairs(S.lheads) do if #lists == 0 then h:Hide() end end
+  end
+  -- the current list in view (a new list lands at the end)
+  function S.ShowCur()
+    local _, cur = SL.Cur()
+    for _, v in ipairs(S.vis or {}) do
+      if v.kind == "list" and v.idx == cur then
+        local view = S.lscroll:GetHeight() or 0
+        local sc = S.lscroll:GetVerticalScroll()
+        if v.y < sc then S.lscroll:SetVerticalScroll(clampScroll(v.y))
+        elseif v.y + v.h > sc + view then S.lscroll:SetVerticalScroll(clampScroll(v.y + v.h - view)) end
+      end
+    end
   end
   S.newBtn = button(S.listsP.body, SHOP_LEFT - 20, 26, "+ New list", "mkSec", function()
     UI.Prompt("New shopping list", { { label = "Name", placeholder = "Flask farm" } }, function(v) SL.New(v) W:DrawShopping() end)
@@ -1718,6 +1890,7 @@ function W:BuildShopping(p)
       if row.avail and row.avail < row.buy then cost = cost .. dim(" (" .. row.avail .. " up)") end
     end
     if row.off and row.buy > 0 then label = dim((name or ("item " .. row.id)) .. "  left out") end
+    if (row.mail or 0) > 0 then label = label .. dim("  " .. row.mail .. " in the mail") end
     r:Set(icon, label, tostring(row.need), tostring(row.have), row.buy > 0 and tostring(row.buy) or dim("—"), each, cost)
     W.NeedCell(r, row)
     r:Mark(row.buy > 0 and not row.off and row.state == "priced")
@@ -1849,9 +2022,8 @@ function W.NeedCell(r, row)
   local c = r.needCell
   if not c then
     c = CreateFrame("Button", nil, r)
-    c:SetPoint("TOPRIGHT", r.cols[1], "TOPRIGHT", 4, 2)
-    c:SetPoint("BOTTOMRIGHT", r.cols[1], "BOTTOMRIGHT", 4, -2)
-    c:SetWidth(40)
+    c:SetPoint("RIGHT", r.cols[1], "RIGHT", 4, 0)
+    c:SetSize(40, 18)
     c:SetFrameLevel(r:GetFrameLevel() + 2)
     c.bg = UI.Panel(c, C.field or C.input, C.btnLine or C.line, true)
     c.bg:SetAllPoints()
@@ -1933,6 +2105,7 @@ function W:DrawShopping()
     self:Warm("shopping", reqs)
   end
   S.DrawLists()
+  if S.lastCur ~= SL.Cur() then S.lastCur = SL.Cur() S.ShowCur() end
   S.listsP.right:SetText(#SL.Lists() .. (#SL.Lists() == 1 and " list" or " lists"))
   local l = SL.Cur()
   local isRecipe = l and l.recipe
