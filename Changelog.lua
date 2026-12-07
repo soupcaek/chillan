@@ -2,6 +2,9 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.5.6", date = "07.12", items = {
+    "Fewer \"You're doing that too fast\": the Market sends one auction house request at a time, and Chillan's channel joins and leaves (after loading screens, layer hop) go 2 seconds apart",
+    "/chill toofast: the last \"too fast\" messages and what Chillan did just before each (\"nothing from Chillan\" means the game did it on its own)" } },
   { v = "1.5.5", date = "07.12", items = {
     "A priest's angel (Spirit of Redemption) is one death in the feed, stats and recap; a paladin's Divine Intervention is none",
     "Market: your own clicks come first, and background price checks pause while you post, buy or pick an item, so posting no longer waits",
