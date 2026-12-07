@@ -566,6 +566,7 @@ function P:HonorPerHour()
 end
 
 ns:On("PLAYER_DEAD", function()
+  if ns.OwnDeathIgnored and ns.OwnDeathIgnored() then return end
   if P.bg then P.bg.deaths = P.bg.deaths + 1 P.bg.streak = 0 end
 end)
 

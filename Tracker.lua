@@ -624,7 +624,26 @@ ns:On("PLAYER_LEVEL_UP", function(level)
   C_Timer.After(0.5, poll)
 end)
 
+-- (1.5.5) deaths that aren't: a priest's Spirit of Redemption makes the game say "dead" when the
+-- angel starts and again when it ends (one death), and a paladin's Divine Intervention is a sacrifice
+-- (no death at all). Every PLAYER_DEAD handler asks this; one answer per death event.
+local DI_SPELL = 19752
+local lastReal, lastAsk, verdict, diAt = -100, -100, false, -100
+ns:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
+  if unit == "player" and spellID == DI_SPELL then diAt = GetTime() end
+end)
+function ns.OwnDeathIgnored()
+  local t = GetTime()
+  if t - lastAsk < 3 then return verdict end
+  lastAsk = t
+  if t - diAt < 15 then verdict = true
+  elseif t - lastReal < 30 then verdict = true
+  else verdict, lastReal = false, t end
+  return verdict
+end
+
 ns:On("PLAYER_DEAD", function()
+  if ns.OwnDeathIgnored() then return end
   local me = Tracker:Me()
   local loc = Tracker:Location()
   local zone = loc.zone ~= "" and loc.zone or "unknown place"

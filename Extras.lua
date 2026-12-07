@@ -409,7 +409,7 @@ C_Timer.NewTicker(1, function()
       now[name] = true
       if not deadNow[name] then
         if u == "player" then
-          countDeath(name)
+          if not (ns.OwnDeathIgnored and ns.OwnDeathIgnored()) then countDeath(name) end
           lastOwnDeath = GetTime()
         else
           countDeath(name)
@@ -423,6 +423,7 @@ end)
 ns:On("PLAYER_DEAD", function()
   if not run or GetTime() - lastOwnDeath < 5 then return end
   lastOwnDeath = GetTime()
+  if ns.OwnDeathIgnored and ns.OwnDeathIgnored() then return end
   countDeath(ns.S(UnitName, "player") or "you")
 end)
 

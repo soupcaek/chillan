@@ -109,6 +109,7 @@ if RepairAllItems then
 end
 
 ns:On("PLAYER_DEAD", function()
+  if ns.OwnDeathIgnored and ns.OwnDeathIgnored() then return end
   local r = R:Cur()
   r.deaths = r.deaths + 1
 end)
