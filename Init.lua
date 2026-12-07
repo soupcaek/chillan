@@ -120,6 +120,7 @@ local function help()
   print("  /chill minibar – show/hide the minibar")
   print("  /chill debug – show technical status")
   print("  /chill perf – addon memory · /chill leak – a 10-minute leak test")
+  print("  /chill toofast – \"too fast\" messages and what Chillan did before them")
   print("  /chill channel – reconnect to the gang channel")
   print("  /cg text – write in gang chat")
 end
@@ -288,6 +289,15 @@ SlashCmdList.CHILLAN = function(msg)
       print(string.format("  %d. %s  %s", i, a.name == ADDON and ns.Colorize(a.name, ns.C.green) or a.name, mb(a.kb)))
     end
     if mine and mine > 6 then print(string.format("  %d. %s  %s", mine, ns.Colorize(ADDON, ns.C.green), mb(list[mine].kb))) end
+  elseif cmd == "toofast" or cmd == "throttle" then
+    -- (1.5.6) the last "You're doing that too fast" messages, and what Chillan did just before each
+    local log = ns.db.tooFast or {}
+    if #log == 0 then ns.Print("No \"too fast\" messages seen since this was added.") return end
+    ns.Print("The last \"too fast\" messages, and what Chillan did in the 5 seconds before:")
+    for i = math.max(1, #log - 7), #log do
+      local e = log[i]
+      print("  " .. date("%d.%m %H:%M:%S", e.at) .. "  " .. (e.where or "") .. "  –  " .. ((e.did and e.did ~= "") and e.did or "|cff5FCB8Anothing from Chillan|r"))
+    end
   elseif cmd == "leak" then
     -- (1.5.1) a leak test: Chillan's memory after a full clean-up now and again in 10 minutes. Memory
     -- that is in use (not garbage) and keeps growing would be a leak; garbage is freed by the game.
@@ -380,3 +390,18 @@ end
 function Chillan_OnAddonCompartmentLeave()
   GameTooltip:Hide()
 end
+
+-- (1.5.6) a "You're doing that too fast" on the screen: note what Chillan did in the 5 s before it
+ns:On("UI_ERROR_MESSAGE", function(_, msg)
+  if type(msg) ~= "string" or (ns.isSecret and ns.isSecret(msg)) then return end
+  local generic = ERR_GENERIC_THROTTLE
+  if not (msg == generic or msg:lower():find("too fast", 1, true)) then return end
+  local now, did, seen = GetTime(), {}, {}
+  for _, j in ipairs(ns.journal or {}) do
+    if now - j.t <= 5 and not seen[j.k] then seen[j.k] = true did[#did + 1] = j.k end
+  end
+  ns.db.tooFast = ns.db.tooFast or {}
+  local where = (GetZoneText and GetZoneText()) or ""
+  table.insert(ns.db.tooFast, { at = ns.Now(), did = table.concat(did, ", "), where = where })
+  while #ns.db.tooFast > 20 do table.remove(ns.db.tooFast, 1) end
+end)

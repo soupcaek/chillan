@@ -85,12 +85,17 @@ function Comm:JoinChannel()
     removeFromChatFrames(name)
     return
   end
+  -- (1.5.6) a join already on its way isn't asked again (loading screens hide the channel for a moment)
+  if self.joinAttemptAt and GetTime() - self.joinAttemptAt < 20 then return end
   self.joinAttemptAt = GetTime()
-  if JoinTemporaryChannel then
-    pcall(JoinTemporaryChannel, name, ns.db.code)
-  elseif JoinChannelByName then
-    pcall(JoinChannelByName, name, ns.db.code)
-  end
+  ns.ChannelOp("join gang channel", function()
+    if (GetChannelName(name) or 0) > 0 then return end
+    if JoinTemporaryChannel then
+      pcall(JoinTemporaryChannel, name, ns.db.code)
+    elseif JoinChannelByName then
+      pcall(JoinChannelByName, name, ns.db.code)
+    end
+  end)
   -- serveren kan bruke noen sekunder på å slippe oss inn: sjekk hvert sekund i 20 sek
   local tries = 0
   local function check()
@@ -108,7 +113,7 @@ function Comm:JoinChannel()
 end
 
 function Comm:LeaveChannel(oldName)
-  if oldName and LeaveChannelByName then pcall(LeaveChannelByName, oldName) end
+  if oldName and LeaveChannelByName then ns.ChannelOp("leave " .. oldName, function() pcall(LeaveChannelByName, oldName) end) end
   self.chanId = nil
 end
 

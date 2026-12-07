@@ -146,9 +146,11 @@ local function join(owner, name, pw)
   -- leave room for the player's own channels (the game allows 10)
   if channelCount() >= 8 then return false end
   local fn = JoinTemporaryChannel or JoinChannelByName
-  if not fn or not pcall(fn, name, pw) then return false end
+  if not fn then return false end
+  -- (1.5.6) spaced out with every other join/leave
+  ns.ChannelOp("join " .. name, function() if not channelId(name) then pcall(fn, name, pw) end end)
   N.channels[name] = owner
-  C_Timer.After(2, function()
+  C_Timer.After(2 + 2 * 4, function()
     local id = channelId(name)
     if not id then return end
     hideChannel(name)
@@ -189,7 +191,7 @@ end)
 local function leaveOwned(owner, keep)
   for name, by in pairs(N.channels) do
     if by == owner and not (keep and keep[name]) then
-      if channelId(name) then pcall(LeaveChannelByName, name) end
+      if channelId(name) then ns.ChannelOp("leave " .. name, function() if channelId(name) then pcall(LeaveChannelByName, name) end end) end
       N.channels[name] = nil
     end
   end

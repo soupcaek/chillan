@@ -19,9 +19,9 @@ run(2)
 LA.execute('FIRE("REPLICATE_ITEM_LIST_UPDATE")'); run(10)
 print("captured other addon's scan:", LA.eval('ADDON_NS.Market:Count()'), "| status:", LA.eval('ADDON_NS.Market.status'))
 # on cooldown now: our button does a page-by-page scan
-LA.execute('ADDON_NS.Market:FullScan()'); run(1)
+LA.execute('ADDON_NS.Market:FullScan()'); run(2)
 for _ in range(3):
-    LA.execute('FIRE("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")'); run(1)
+    LA.execute('FIRE("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")'); run(2)
 run(4)
 print("after quick scan:", LA.eval('ADDON_NS.Market:Count()'), "| status:", LA.eval('ADDON_NS.Market.status'), "| price 30010:", LA.eval('ADDON_NS.Market:Get(30010).v'))
 print("FEIL:", [e for e in list(GA.ERRORS.values()) if 'HookScript' not in str(e)][:5])

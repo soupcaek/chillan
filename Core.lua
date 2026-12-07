@@ -16,6 +16,47 @@ function ns.NeedsRestart()
   if ns.BUILT:find("@", 1, true) then return false end
   return ns.BUILT ~= ns.VERSION
 end
+-- (1.5.6) everything Chillan asks the server for that the server can throttle goes through here:
+-- one auction house request at a time (spaced, and only when the game says it's ready) and channel
+-- joins/leaves spaced out. A short journal of what was done, so a "You're doing that too fast" on
+-- the screen can be checked against it (/chill toofast).
+ns.journal = {}
+function ns.Did(kind)
+  local j = ns.journal
+  j[#j + 1] = { t = GetTime(), k = kind }
+  if #j > 40 then table.remove(j, 1) end
+end
+local ahGap = false
+function ns.AHReady()
+  if ahGap then return false end
+  if C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady then
+    local ok, ready = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
+    if ok and ready == false then return false end
+  end
+  return true
+end
+-- an answer came (or the game said it's ready again): the next request may go right away
+function ns.AHClear() ahGap = false end
+function ns.AHSent(kind)
+  ahGap = true
+  C_Timer.After(0.3, function() ahGap = false end)
+  ns.Did("auction house: " .. (kind or "request"))
+end
+-- channel joins and leaves, 2 s apart
+local chanQueue, chanBusy = {}, false
+local function chanPump()
+  if chanBusy or #chanQueue == 0 then return end
+  chanBusy = true
+  local job = table.remove(chanQueue, 1)
+  pcall(job.fn)
+  ns.Did("channel: " .. (job.what or "join/leave"))
+  C_Timer.After(2, function() chanBusy = false chanPump() end)
+end
+function ns.ChannelOp(what, fn)
+  for _, j in ipairs(chanQueue) do if j.what == what then return end end
+  chanQueue[#chanQueue + 1] = { what = what, fn = fn }
+  chanPump()
+end
 ns.PROTO = "1"
 ns.PREFIX = "Chillan"
 -- (1.4.26) market prices use their own prefixes (each has its own send allowance in the game)

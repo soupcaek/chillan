@@ -303,6 +303,7 @@ function M:FullScan()
   ns:Fire("MARKET")
   if modern() then
     self.waitReplicate = true
+    ns.AHSent("full scan")
     pcall(C_AuctionHouse.ReplicateItems)
     -- the list arrives with REPLICATE_ITEM_LIST_UPDATE (see below); give up after 60 s
     C_Timer.After(60, function()
@@ -1012,9 +1013,13 @@ local function browseAsk()
   if not browse then return end
   local gen = browseGen
   C_Timer.After(30, function() if browse and gen == browseGen then browseStop("Scan stopped: no answer from the auction house") end end)
-  local okR, ready = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
-  if okR and ready == false then browse.waiting = true return end
+  if not ns.AHReady() then
+    browse.waiting = true
+    C_Timer.After(0.5, function() if browse and browse.waiting and gen == browseGen then browseAsk() end end)
+    return
+  end
   browse.waiting = nil
+  ns.AHSent("scan page")
   if browse.sent then pcall(C_AuctionHouse.RequestMoreBrowseResults) return end
   local q = browseQuery()
   if not q then browseStop("This auction house can't be scanned page by page") return end

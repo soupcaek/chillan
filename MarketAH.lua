@@ -269,7 +269,7 @@ end
 pump = function()
   if not AH.Modern() then return end
   if active or #queue == 0 or not AH.open then return end
-  if not ok(C_AuctionHouse.IsThrottledMessageSystemReady) then
+  if not ns.AHReady() then
     C_Timer.After(0.5, pump)
     return
   end
@@ -281,6 +281,7 @@ pump = function()
     pick = 1
   end
   active = table.remove(queue, pick)
+  ns.AHSent(active.urgent and "price you asked for" or "background price")
   gen = gen + 1
   local my = gen
   if not pcall(send, active) then return finish("noanswer") end
@@ -351,7 +352,11 @@ on("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     finish("listed", readItems(itemKey))
   end
 end)
-on("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pump() end)
+on("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() ns.AHClear() pump() end)
+for _, ev in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "OWNED_AUCTIONS_UPDATED",
+  "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "REPLICATE_ITEM_LIST_UPDATE" }) do
+  on(ev, function() ns.AHClear() end)
+end
 
 -- the price to post at: 1c under the cheapest listing that isn't yours; the gang price when
 -- nothing is listed; never under what the vendor pays (after the cut). Returns price, why.
@@ -711,8 +716,10 @@ AH.owned = {}
 local wantOwned
 local function askOwned()
   if not AH.Modern() then return end
-  if not wantOwned or not AH.open or not ok(C_AuctionHouse.IsThrottledMessageSystemReady) then return end
+  if not wantOwned or not AH.open then return end
+  if not ns.AHReady() then C_Timer.After(0.5, askOwned) return end
   wantOwned = false
+  ns.AHSent("your auctions")
   local O = Enum and Enum.AuctionHouseSortOrder or {}
   pcall(C_AuctionHouse.QueryOwnedAuctions, { { sortOrder = O.Name or 1, reverseSort = false } })
 end
@@ -901,6 +908,7 @@ function AH.Search(text)
   local O = Enum and Enum.AuctionHouseSortOrder or {}
   local q = { searchString = text, sorts = { { sortOrder = O.Price or 0, reverseSort = false } }, filters = {}, itemClassFilters = {} }
   AH.results, AH.searching, AH.searchText, AH.searchAt = {}, true, text, ns.Now()
+  ns.AHSent("search")
   local good = pcall(C_AuctionHouse.SendBrowseQuery, q)
   if not good then AH.searching = false end
   changed("results")
@@ -933,12 +941,13 @@ function AH.Suggest(text, cb)
   C_Timer.After(0.5, function()
     if gen ~= sugGen or not AH.open then return end
     -- busy (a post or a search on its way): try again shortly
-    if AH.searching or (C_AuctionHouse.IsThrottledMessageSystemReady and not ok(C_AuctionHouse.IsThrottledMessageSystemReady)) then
+    if AH.searching or not ns.AHReady() then
       C_Timer.After(0.6, function() if gen == sugGen then AH.Suggest(text, cb) end end)
       return
     end
     local q = { searchString = text, sorts = { { sortOrder = (Enum and Enum.AuctionHouseSortOrder or {}).Price or 0, reverseSort = false } }, filters = {}, itemClassFilters = {} }
     AH.sug = { text = text, list = {}, waiting = true, gen = gen, cb = cb }
+    ns.AHSent("suggestions")
     if not pcall(C_AuctionHouse.SendBrowseQuery, q) then AH.sug.waiting = false if cb then cb() end end
   end)
 end
