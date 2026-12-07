@@ -2,6 +2,11 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.5.4", date = "07.12", items = {
+    "Shopping: what you bought through a list counts as yours while it's in the mail, so Buy all goes on to the next row (it used to stop after the first)",
+    "Shopping: lists sit in categories (Enchants, Gear, Consumables, Other, or your own) that fold; right-click a header to rename, add or delete",
+    "Shopping: drag a list to reorder it or move it to another category; the lists scroll",
+    "Shopping: the Need number sits in a proper box" } },
   { v = "1.5.3", date = "06.12", items = {
     "Wipes: only a failed pull where at least half the group died counts (a boss resetting or leashing no longer does)",
     "With the chat detached or closed, the Chillan? bar keeps its width and the last card isn't cut off at the bottom" } },
