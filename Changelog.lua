@@ -2,6 +2,10 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.5.5", date = "07.12", items = {
+    "A priest's angel (Spirit of Redemption) is one death in the feed, stats and recap; a paladin's Divine Intervention is none",
+    "Market: your own clicks come first, and background price checks pause while you post, buy or pick an item, so posting no longer waits",
+    "Market: the Shopping tab checks prices for the list you have open, not every list at once; fewer redraws while prices come in" } },
   { v = "1.5.4", date = "07.12", items = {
     "Shopping: what you bought through a list counts as yours while it's in the mail, so Buy all goes on to the next row (it used to stop after the first)",
     "Shopping: lists sit in categories (Enchants, Gear, Consumables, Other, or your own) that fold; right-click a header to rename, add or delete",
