@@ -230,7 +230,9 @@ function O:BaseWidth()
   -- the width you dragged the attached chat to, never below what the bar needs or the limits.
   -- (1.5.3) the same with the chat detached or closed: the bar used to shrink to its narrowest and
   -- cut the tiles' labels off
-  local want = ns.db.settings.evDockW or 340
+  -- (1.5.7) detached or closed: the width you dragged the bar to with its own grip
+  local docked = ns.db.settings.evDocked and E and E.frame and E.frame:IsShown()
+  local want = (not docked and ns.db.settings.barW) or ns.db.settings.evDockW or 340
   want = math.max((E and E.DOCK_MIN_W) or 270, math.min((E and E.DOCK_MAX_W) or 700, want))
   w = math.max(w, want)
   return w
@@ -319,6 +321,38 @@ function O:UpdateGroup()
   -- chat window gives it when attached
   local endsOnCard = (Wf and last == Wf) or (ns.NowCard and last == ns.NowCard.frame)
   m.panel:SetPoint("BOTTOMRIGHT", last, "BOTTOMRIGHT", 0, endsOnCard and -8 or 0)
+  -- (1.5.7) the bar's own width grip, when the chat isn't attached (attached, the chat's grip does it)
+  if not m.wgrip then
+    local g = CreateFrame("Button", nil, m.panel)
+    g:SetSize(14, 14)
+    g:SetPoint("BOTTOMRIGHT", m.panel, "BOTTOMRIGHT", -3, 3)
+    g:SetFrameLevel(m:GetFrameLevel() + 30)
+    local gt = g:CreateTexture(nil, "OVERLAY")
+    gt:SetAllPoints()
+    gt:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    gt:SetVertexColor(hex(C.muted))
+    g.tooltip = "Drag to make the bar wider or narrower"
+    g:SetScript("OnMouseDown", function(self)
+      if UI.IsLocked() then return end
+      local E2 = ns.EventWindow
+      local sc = m:GetEffectiveScale()
+      local cx = GetCursorPosition()
+      local startW = m:GetWidth()
+      self:SetScript("OnUpdate", function()
+        local x = GetCursorPosition()
+        local w = math.floor(math.max((E2 and E2.DOCK_MIN_W) or 270, math.min((E2 and E2.DOCK_MAX_W) or 700, startW + (x - cx) / sc)))
+        if w ~= ns.db.settings.barW then
+          ns.db.settings.barW = w
+          if ns.Tiles and ns.Tiles.holder then ns.Tiles:Layout() else O:FitMinibar() end
+        end
+      end)
+    end)
+    g:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) O:UpdateGroup() end)
+    ns:Listen("LOCK_CHANGED", function() O:UpdateGroup() end)
+    m.wgrip = g
+  end
+  local docked = ns.db.settings.evDocked and E and E.frame and E.frame:IsShown()
+  m.wgrip:SetShown(not docked and not UI.IsLocked())
   if not m.divider then
     m.divider = m:CreateTexture(nil, "ARTWORK")
     m.divider:SetHeight(1)
