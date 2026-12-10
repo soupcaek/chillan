@@ -75,6 +75,14 @@ BP.NpcFor = npcFor
 
 function BP.Look(name)
   local id = npcFor(name)
+  -- (1.5.9) a boss seen on screen: its look, by name (raid bosses with no creature ID in the list)
+  if not id or not LOOK[id] then
+    local byN = ns.db and ns.db.bossLookName
+    for alt in tostring(name or ""):gsub("^%?", ""):gmatch("[^|]+") do
+      local l = byN and byN[bare(alt)]
+      if l then return l, id end
+    end
+  end
   if not id then return nil end
   if LOOK[id] then return LOOK[id], id end
   local learned = ns.db and ns.db.bossLook and ns.db.bossLook[id]
@@ -142,3 +150,51 @@ function BP.Initials(name)
   end
   return out ~= "" and out or "?"
 end
+
+-- (1.5.9) a boss you target, mouse over or see the nameplate of: its look straight from the unit
+-- (the hidden-model lookup by creature ID doesn't always get one, and raid bosses often have no ID here)
+local unitModel
+local function bossNames()
+  local r = ns.Extras and ns.Extras.CurrentRun and ns.Extras:CurrentRun()
+  if not (r and r.name and ns.Bosses and ns.Bosses.For) then return nil end
+  local ok, list = pcall(ns.Bosses.For, ns.Bosses, r.name, r.killed, true)
+  if not ok or type(list) ~= "table" then return nil end
+  local out = {}
+  for _, b in ipairs(list) do
+    for alt in tostring(b.name or ""):gsub("^%?", ""):gmatch("[^|]+") do out[bare(alt)] = true end
+  end
+  return out
+end
+function BP.LearnUnit(unit)
+  if not (ns.db and unit and UnitExists(unit)) or UnitIsPlayer(unit) then return end
+  local nm = UnitName(unit)
+  if type(nm) ~= "string" or (issecretvalue and issecretvalue(nm)) then return end
+  local k = bare(nm)
+  ns.db.bossLookName = ns.db.bossLookName or {}
+  if ns.db.bossLookName[k] then return end
+  local names = bossNames()
+  if not (names and names[k]) then return end
+  if not unitModel then
+    unitModel = CreateFrame("PlayerModel", nil, UIParent)
+    unitModel:SetSize(1, 1)
+    unitModel:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+    unitModel:SetAlpha(0)
+  end
+  if not pcall(unitModel.SetUnit, unitModel, unit) then return end
+  local tries = 0
+  local function read()
+    tries = tries + 1
+    local ok, look = pcall(unitModel.GetDisplayInfo, unitModel)
+    if ok and type(look) == "number" and look > 0 then
+      ns.db.bossLookName[k] = look
+      ns:Fire("PULSE")
+      ns:Fire("BOSS_LOOK", nm)
+    elseif tries < 10 then
+      C_Timer.After(0.2, read)
+    end
+  end
+  C_Timer.After(0.1, read)
+end
+ns:On("PLAYER_TARGET_CHANGED", function() pcall(BP.LearnUnit, "target") end)
+ns:On("UPDATE_MOUSEOVER_UNIT", function() pcall(BP.LearnUnit, "mouseover") end)
+ns:On("NAME_PLATE_UNIT_ADDED", function(u) pcall(BP.LearnUnit, u) end)

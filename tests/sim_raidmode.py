@@ -19,6 +19,18 @@ print("  run:", r and r.name, r and r.raid)
 txt = L.eval(RM + '.frame.stats:GetText() or ""')
 print("  bar:", L.eval(RM + '.frame.name:GetText()'), "|", txt)
 check("the bar says bosses and wipes", "wipes" in txt and "/" in txt)
+# the boss's face: learned from the unit when you target it
+L.execute('''
+UnitExists = function(u) return u == "target" end
+UnitIsPlayer = function() return false end
+local oldName = UnitName
+UnitName = function(u) if u == "target" then return "Onyxia" end return oldName(u) end
+local cf = CreateFrame
+CreateFrame = function(kind, ...) local f = cf(kind, ...) if kind == "PlayerModel" then f.SetUnit = function() end f.GetDisplayInfo = function() return 8570 end end return f end
+FIRE("PLAYER_TARGET_CHANGED")'''); run(2)
+check("Onyxia's look learned from the target (%s)" % L.eval('ADDON_NS.db.bossLookName and ADDON_NS.db.bossLookName.onyxia'), L.eval('ADDON_NS.db.bossLookName and ADDON_NS.db.bossLookName.onyxia') == 8570)
+check("and the portrait uses it", L.eval("(select(1, ADDON_NS.BossPortraits.Look(\"Onyxia\")))") == 8570)
+L.execute('UnitExists = function() return false end')
 # popups stay away
 L.execute('TOASTED = 0 local o = ADDON_NS.Overlays.Toast ADDON_NS.Overlays.Toast = function(...) TOASTED = TOASTED + 1 return o(...) end')
 L.execute('ns_fire = ADDON_NS.Fire ADDON_NS:Fire("TOAST", { kind = "info", title = "x", text = "y" })'); run(2)

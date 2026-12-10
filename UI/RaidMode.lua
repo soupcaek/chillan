@@ -257,3 +257,6 @@ end
 ns:On("PLAYER_REGEN_DISABLED", pull)
 ns:On("ENCOUNTER_START", pull)
 ns:Listen("BOSS_DOWN", function() C_Timer.After(1, function() if RM.frame and RM.frame:IsShown() then RM.frame.sig = nil RM:Update() end end) end)
+-- a boss's face just learned (or anything new): draw the portraits again
+ns:Listen("BOSS_LOOK", function() if RM.frame and RM.frame:IsShown() then RM.frame.sig = nil RM:Update() end end)
+ns:Listen("PULSE", function() if RM.frame and RM.frame:IsShown() then RM.frame.sig = nil end end)
