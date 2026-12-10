@@ -139,16 +139,23 @@ local function P() return ns.Pulse end
 local function dur(sec) return sec and ns.Duration(sec) or "–" end
 for _, d in ipairs({
   -- (1.4.17) level 60 boxes
-  { key = "honor60", name = "Honor today (+ bosses today)", get = function()
+  { key = "honor60", name = "Honor today / bosses today (click to switch)", get = function()
     local hk, honor = P():HonorToday()
     local pve = P().PvEDay()
-    -- every other 8 s, bosses and runs today, once there are any
-    if pve.bosses > 0 and math.floor(GetTime() / 8) % 2 == 1 then
+    -- (1.5.8) a click switches between honor and bosses today (it used to swap by itself every 8 s)
+    if (ns.db.settings and ns.db.settings.honorTile) == "bosses" then
       return tostring(pve.bosses), (pve.bosses == 1 and "boss" or "bosses") .. " · " .. ns.Plural(pve.runs, "run")
     end
     if not honor and not hk then return "–", "honor today" end
     -- (1.4.68) short labels: the boxes are narrow (HKs are on the hover and the BG card)
     return ns.Num(honor or 0), "honor today"
+  end, click = function()
+    ns.db.settings.honorTile = (ns.db.settings.honorTile == "bosses") and "honor" or "bosses"
+  end, tipFn = function()
+    local hk, honor = P():HonorToday()
+    local pve = P().PvEDay()
+    return "Today", ns.Num(honor or 0) .. " honor · " .. (hk or 0) .. " HKs\n" .. pve.bosses .. " bosses · " .. ns.Plural(pve.runs, "run")
+      .. "\nClick: switch between honor and bosses"
   end },
   { key = "reph", name = "Reputation per hour", tipFn = function()
     -- (1.4.59) which faction, how much and how fast

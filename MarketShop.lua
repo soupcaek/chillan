@@ -372,11 +372,22 @@ SL.CostOf = costOf
 function SL.Pending(it)
   if not it.pend or it.pend <= 0 then return 0 end
   if it.pendAt and ns.Now() - it.pendAt > 30 * 86400 then it.pend, it.pendBase, it.pendAt = nil, nil, nil return 0 end
-  local arrived = math.max(0, have(it.id) - (it.pendBase or 0))
+  local now = have(it.id)
+  -- fewer than when you bought them: they came and were used (crafted, enchanted)
+  if now < (it.pendBase or 0) then it.pend, it.pendBase, it.pendAt = nil, nil, nil return 0 end
+  local arrived = math.max(0, now - (it.pendBase or 0))
   local left = it.pend - arrived
   if left <= 0 then it.pend, it.pendBase, it.pendAt = nil, nil, nil return 0 end
   return left
 end
+-- (1.5.8) the mailbox opened and closed: what was in the mail has been taken (or is in plain view), so
+-- nothing counts as "in the mail" any more. Before this, mats used up for an enchant still counted as
+-- yours and the list said "nothing to buy" for good.
+ns:On("MAIL_CLOSED", function()
+  for _, l in ipairs(db().lists or {}) do
+    for _, it in ipairs(l.items or {}) do it.pend, it.pendBase, it.pendAt = nil, nil, nil end
+  end
+end)
 function SL.NoteBought(list, id, qty)
   for _, it in ipairs(list and list.items or {}) do
     if it.id == id then

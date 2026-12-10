@@ -380,6 +380,15 @@ function X.CopyOf(guid)
 end
 function X.SeeGUID(guid)
   if not run or run.leftAt then return end
+  -- what a GUID looks like on this client (kept for checking the copy detection)
+  if type(guid) == "string" and not ns.isSecret(guid) and not (ns.db.guidProbe and ns.db.guidProbe.n >= 5) then
+    ns.db.guidProbe = ns.db.guidProbe or { n = 0, list = {} }
+    ns.db.guidProbe.n = ns.db.guidProbe.n + 1
+    table.insert(ns.db.guidProbe.list, guid .. " | here=" .. tostring(ns.Bosses and ns.Bosses.curInstID))
+  elseif ns.isSecret(guid) then
+    ns.db.guidProbe = ns.db.guidProbe or { n = 0, list = {} }
+    ns.db.guidProbe.secret = (ns.db.guidProbe.secret or 0) + 1
+  end
   local key, map = X.CopyOf(guid)
   if not key then return end
   local here = ns.Bosses and ns.Bosses.curInstID

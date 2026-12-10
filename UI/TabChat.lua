@@ -275,11 +275,14 @@ function ns.FeedGroupOf(it, items, keys)
   table.sort(list, function(a, b) return (a.t or 0) < (b.t or 0) end)
   local cur, found
   for _, x in ipairs(list) do
-    if not cur or (x.t or 0) - (cur[#cur].t or 0) > GROUP_GAP[kind] or cur.closed then
+    -- (1.5.8) the same boss again is a new run (a reset dungeon farmed again): a new group
+    local again = cur and x.kind == "BOSS" and cur.bosses and cur.bosses[tostring(x.b)]
+    if not cur or (x.t or 0) - (cur[#cur].t or 0) > GROUP_GAP[kind] or cur.closed or again then
       if found then break end
-      cur = {}
+      cur = { bosses = {} }
     end
     cur[#cur + 1] = x
+    if x.kind == "BOSS" then cur.bosses[tostring(x.b)] = true end
     if x.kind == "DUNGEON" or x.kind == "RAID" or x.kind == "BGEND" then cur.closed = true end
     if x == it then found = cur end
   end

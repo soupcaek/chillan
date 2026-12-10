@@ -50,6 +50,34 @@ check("a click switches to rep/h", "rep" in L.eval('(function() local a, b = %s.
 L.execute(d + '.click()')
 check("and back", L.eval('(function() local a, b = %s.get() return b end)()' % d) == "gold/h")
 check("the level-60 world row has it", "goldrep" in L.eval('table.concat(ADDON_NS.Tiles.MODE_TILES.world60, ",")'))
+# honor / bosses today: a click switches
+h = 'ADDON_NS.Tiles.byKey.honor60'
+k1 = L.eval('(function() local a, b = %s.get() return b end)()' % h)
+L.execute(h + '.click()')
+k2 = L.eval('(function() local a, b = %s.get() return b end)()' % h)
+check("honor today, a click: bosses today (%s -> %s)" % (k1, k2), "honor" in k1 and "boss" in k2)
+L.execute(h + '.click()')
+# the feed: the same boss again starts a new group (a reset dungeon farmed again)
+L.execute('''
+local t0 = time()
+FEEDTEST = {
+  { kind = "BOSS", a = "Zul'Farrak", b = "Antu'sul", t = t0, pid = ADDON_NS.pid },
+  { kind = "BOSS", a = "Zul'Farrak", b = "Theka", t = t0 + 60, pid = ADDON_NS.pid },
+  { kind = "BOSS", a = "Zul'Farrak", b = "Antu'sul", t = t0 + 600, pid = ADDON_NS.pid },
+}''')
+n = L.eval('(function() local g = ADDON_NS.FeedGroupOf and ADDON_NS.FeedGroupOf(FEEDTEST[3], FEEDTEST) return g and #g or -1 end)()')
+check("the same boss again starts a new feed line (%s)" % n, n == 1)
+# shopping: bought, then used up -> not "in the mail" any more
+L.execute('''
+local SL = ADDON_NS.Shop
+local l = SL.New("Pend test")
+SL.AddItem(l, 4242, 3)
+GetItemCount = function() return 0 end
+SL.NoteBought(l, 4242, 3)
+PENDL = l''')
+check("bought 3: they count as in the mail", L.eval('ADDON_NS.Shop.Pending(PENDL.items[1])') == 3)
+L.execute('FIRE("MAIL_CLOSED")')
+check("the mailbox closed: nothing in the mail any more", L.eval('ADDON_NS.Shop.Pending(PENDL.items[1])') == 0)
 errs = list(G.ERRORS.values()) if hasattr(G, "ERRORS") else []
 check("no errors " + str(errs[:3]), not errs)
 print("FAILS:", fails) if fails else print("OK resetgold")
