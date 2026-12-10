@@ -220,6 +220,10 @@ end
 -- two members' segments are one group: the same boss down within 90 s, one names the other, or the
 -- same run ending within 5 minutes with the same number of bosses (when one side posted no bosses)
 local function sameGroup(a, b)
+  -- (1.5.8) one person's own segments are separate runs by construction (a boss again, a run end):
+  -- never joined. A run's end lists its members, the poster too, which joined every run of the day
+  -- into one "ZF 8/9" line.
+  if a.key == b.key then return false end
   for _, x in ipairs(a) do
     for _, y in ipairs(b) do
       if x.kind == "BOSS" and y.kind == "BOSS" and tostring(x.b) == tostring(y.b) and math.abs((x.t or 0) - (y.t or 0)) <= 90 then return true end
@@ -243,14 +247,18 @@ function ns.FeedGroupOf(it, items, keys)
     for _, sg in ipairs(segs) do for _, x in ipairs(sg) do if x == it then mine = sg end end end
     if not mine then return nil end
     -- grow the group: every segment linked to one already in it
-    local inG, list = { [mine] = true }, { mine }
+    -- (1.5.8) one segment per person: a friend's run can't pull in another run of yours; the
+    -- nearest in time is tried first
+    local t0 = mine[1].t or 0
+    table.sort(segs, function(a, b) return math.abs((a[1].t or 0) - t0) < math.abs((b[1].t or 0) - t0) end)
+    local inG, list, keyIn = { [mine] = true }, { mine }, { [mine.key or ""] = true }
     local grew = true
     while grew do
       grew = false
       for _, sg in ipairs(segs) do
-        if not inG[sg] then
+        if not inG[sg] and not keyIn[sg.key or ""] then
           for _, g2 in ipairs(list) do
-            if sameGroup(sg, g2) then inG[sg] = true list[#list + 1] = sg grew = true break end
+            if sameGroup(sg, g2) then inG[sg] = true keyIn[sg.key or ""] = true list[#list + 1] = sg grew = true break end
           end
         end
       end

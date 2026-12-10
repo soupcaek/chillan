@@ -490,6 +490,35 @@ X.combatAt = nil
 function X:BossDown(name, secs, how, fightDeaths)
   if not run or type(name) ~= "string" or name == "" then return false end
   local had = run.killed[name]
+  -- (1.5.8) a boss you already killed, killed again after you walked out and back in: the dungeon was
+  -- reset (no reset message seen, e.g. a group member reset it). The run ended when you walked out;
+  -- the kills since then belong to the new run.
+  local killedAt = had and run.killAt and run.killAt[name] and (run.start or 0) + run.killAt[name]
+  if had and killedAt and run.lastOut and killedAt < run.lastOut then
+    local old, out = run, run.lastOut
+    local moved = {}
+    for b, at in pairs(old.killAt or {}) do
+      if (old.start or 0) + at >= out and old.killed[b] then
+        moved[b] = { old.killed[b], old.killHow and old.killHow[b], (old.start or 0) + at }
+        old.killed[b], old.killAt[b] = nil, nil
+        if old.killHow then old.killHow[b] = nil end
+        old.bosses = math.max(0, (old.bosses or 0) - 1)
+      end
+    end
+    old.endAt = out
+    old.endWhy = "reset"
+    finishRun()
+    X.StartRun(old.name, old.raid)
+    run.start = out
+    for b, v in pairs(moved) do
+      run.killed[b] = v[1]
+      run.killAt = run.killAt or {}
+      run.killAt[b] = math.max(0, v[3] - out)
+      if v[2] then run.killHow = run.killHow or {}; run.killHow[b] = v[2] end
+      run.bosses = run.bosses + 1
+    end
+    had = nil
+  end
   if had then
     -- already counted: keep the encounter's own time when it comes after a rougher one
     if how == "encounter" and secs and (had == true or run.killHow and run.killHow[name] ~= "encounter") then

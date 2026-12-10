@@ -67,6 +67,34 @@ FEEDTEST = {
 }''')
 n = L.eval('(function() local g = ADDON_NS.FeedGroupOf and ADDON_NS.FeedGroupOf(FEEDTEST[3], FEEDTEST) return g and #g or -1 end)()')
 check("the same boss again starts a new feed line (%s)" % n, n == 1)
+
+# (dev4) the feed: your own two runs, the first with its end line naming you, stay two lines
+L.execute('''
+local t0 = time() - 7200
+local me, adee = ADDON_NS.pid, "adeepid"
+local function B(b, t, who, others) return { kind = "BOSS", a = "Zul'Farrak", b = b, t = t, pid = who, d = "0:1:2:" .. (others or "") } end
+FEED2 = {}
+local names = { "Antu'sul", "Theka the Martyr", "Witch Doctor Zum'rah", "Nekrum Gutchewer", "Shadowpriest Sezz'ziz", "Sergeant Bly", "Hydromancer Velratha", "Chief Ukorz Sandscalp" }
+for i, n in ipairs(names) do FEED2[#FEED2+1] = B(n, t0 + i * 60, me, adee) FEED2[#FEED2+1] = B(n, t0 + i * 60 + 5, adee, me) end
+FEED2[#FEED2+1] = { kind = "DUNGEON", a = "Zul'Farrak", b = 1200, c = 0, t = t0 + 600, pid = me, d = "8|" .. me .. "," .. adee }
+for i = 1, 4 do FEED2[#FEED2+1] = B(names[i], t0 + 1500 + i * 60, me, adee) end
+LAST2 = FEED2[#FEED2]
+''')
+nb = L.eval('(function() local g = ADDON_NS.FeedGroupOf(LAST2, FEED2) local n = 0 for _, x in ipairs(g) do if x.kind == "BOSS" and x.pid == ADDON_NS.pid then n = n + 1 end end return n end)()')
+check("the second run's line has only its own 4 bosses (%s)" % nb, nb == 4)
+# (dev4) a boss killed again after you walked out and back in: the dungeon was reset, a new run
+L.execute('IsInInstance = function() return true, "party" end'); G.FIRE("PLAYER_ENTERING_WORLD", False, True); run(5)
+L.execute('ADDON_NS.Extras:BossDown("Antu\'sul", 60, "encounter")'); run(4)
+L.execute('ADDON_NS.Extras:BossDown("Theka the Martyr", 60, "encounter")'); run(4)
+sA = L.eval('ADDON_NS.Extras:CurrentRun().start')
+L.execute('NOW = NOW + 300 IsInInstance = function() return false, "none" end'); G.FIRE("PLAYER_ENTERING_WORLD", False, True); run(20)
+L.execute('NOW = NOW + 60')
+L.execute('IsInInstance = function() return true, "party" end'); G.FIRE("PLAYER_ENTERING_WORLD", False, True); run(6)
+L.execute('ADDON_NS.Extras:BossDown("Antu\'sul", 60, "encounter")'); run(4)
+r = L.eval('ADDON_NS.Extras:CurrentRun()')
+check("killed again after re-entry: a new run with 1 boss (%s, new=%s)" % (r.bosses, r.start != sA), r.start != sA and r.bosses == 1)
+L.execute('ADDON_NS.Extras:BossDown("Antu\'sul", 50, "encounter")'); run(4)
+check("killed again without leaving: still the same run", L.eval('ADDON_NS.Extras:CurrentRun().bosses') == 1)
 # shopping: bought, then used up -> not "in the mail" any more
 L.execute('''
 local SL = ADDON_NS.Shop
