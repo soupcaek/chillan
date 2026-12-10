@@ -76,7 +76,7 @@ T.DEFS = {
     if c.prevLevelTime and c.prevLevelTime > 0 then sub = "last: " .. ns.Duration(c.prevLevelTime) end
     return t and ns.Duration(t) or "–", sub
   end },
-  { key = "gold", name = "Gold (+/− this session)", get = function()
+  { key = "gold", name = "Gold (+/− this session)", hover = function(self) P():GoldTooltip(self, goldText) end, get = function()
     local m = ns.S(GetMoney)
     if type(m) ~= "number" then return "–", "gold" end
     startMoney = startMoney or m
@@ -165,13 +165,13 @@ for _, d in ipairs({
     if #short > 11 then short = short:sub(1, 10) .. "…" end
     return rate and ns.Num(rate) or ("+" .. ns.Num(n)), short .. (rate and " /h" or "")
   end },
-  { key = "goldday", name = "Gold today (net)", get = function()
+  { key = "goldday", name = "Gold today (net)", hover = function(self) P():GoldTooltip(self, goldText) end, get = function()
     local g = P().GoldDay()
     if not g or g == 0 then return "–", "gold today" end
     local gh = P():GoldPerHour()
     return (g < 0 and "−" or "+") .. goldText(math.abs(g)), "gold today", g < 0 and C.red or nil
   end },
-  { key = "goldh", name = "Gold per hour", get = function()
+  { key = "goldh", name = "Gold per hour", hover = function(self) P():GoldTooltip(self, goldText) end, get = function()
     local g = P():GoldPerHour()
     if not g or g == 0 then return "–", "gold/h" end
     return (g < 0 and "−" or "") .. goldText(math.abs(g)), "gold/h", g < 0 and C.red or nil
@@ -400,6 +400,34 @@ function T:BossList(owner)
   f:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -4)
   f:Show()
 end
+-- (1.5.8) gold/h or rep/h in one box: a click switches, and it remembers
+do
+  local function which() return (ns.db.settings and ns.db.settings.worldTile) or "gold" end
+  local d = { key = "goldrep", name = "Gold per hour / rep per hour (click to switch)" }
+  d.get = function()
+    local v, sub, col = T.byKey[which() == "rep" and "reph" or "goldh"].get()
+    return v, sub, col
+  end
+  d.click = function()
+    ns.db.settings.worldTile = which() == "rep" and "gold" or "rep"
+  end
+  d.hover = function(self)
+    if which() == "rep" then
+      local tt, tx = T.byKey.reph.tipFn()
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:AddLine(tt or "Reputation", 1, 1, 1)
+      GameTooltip:AddLine((tx or ""):gsub("\nClick: the Stats page", ""), 0.52, 0.55, 0.57, true)
+      GameTooltip:AddLine("Click: show gold per hour", 0.52, 0.55, 0.57)
+      GameTooltip:Show()
+    else
+      P():GoldTooltip(self, goldText)
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine("Click: show rep per hour", 0.52, 0.55, 0.57)
+      GameTooltip:Show()
+    end
+  end
+  T.DEFS[#T.DEFS + 1] = d
+end
 T.MODE_TILES = {
   world = { "act_layer", "xph", "goldh", "eta" },
   dungeon = { "bossesx", "runtime", "runxp", "lootval" },
@@ -407,7 +435,7 @@ T.MODE_TILES = {
   -- (1.4.48) HKs and deaths are on the card's big line, so not here too
   bg = { "bgrepgame", "bghonor", "bgrep", "bgtime" },
   -- (1.4.17) open world at level 60: no XP to chase, so honor, rep, gold and bosses instead
-  world60 = { "act_layer", "honor60", "reph", "goldday" },
+  world60 = { "act_layer", "honor60", "goldrep", "goldday" },
 }
 
 -- action buttons: same size as the stat tiles, a coloured edge and an icon; left-click does it

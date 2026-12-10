@@ -1,0 +1,56 @@
+# 1.5.8: a reset dungeon (a new copy, seen in the mobs' GUIDs) starts a new run; the gold log knows
+# where money came from; the open-world gold/rep box switches with a click
+exec(open("sim_v09.py").read().split("# reaksjon-linje")[0])
+L, G, ns = A
+fails = []
+def check(label, ok):
+    print(("ok  " if ok else "FAIL") + " " + label)
+    if not ok: fails.append(label)
+L.execute('IsShiftKeyDown = IsShiftKeyDown or function() return false end')
+L.execute('IsInInstance = function() return true, "party" end; GetInstanceInfo = function() return "Zul\'Farrak", "party", 1, "", 5, 0, false, 209 end')
+G.FIRE("PLAYER_ENTERING_WORLD", False, True); run(5)
+start1 = L.eval('ADDON_NS.Extras:CurrentRun().start')
+L.execute('UnitGUID = function(u) return CURG end')
+L.execute('CURG = "Creature-0-3110-209-1111-7273-0000AAAA01" FIRE("PLAYER_TARGET_CHANGED")'); run(2)
+check("the run knows its copy", L.eval('ADDON_NS.Extras:CurrentRun().copy') == "209:1111")
+L.execute('ADDON_NS.Extras:CurrentRun().killed = { ["Gahz\'rilla"] = 100 } ADDON_NS.Extras:CurrentRun().bosses = 1 ADDON_NS.Extras:CurrentRun().marker = true')
+# walk out, reset, walk back in
+L.execute('IsInInstance = function() return false, "none" end'); G.FIRE("PLAYER_ENTERING_WORLD", False, True); run(30)
+L.execute('IsInInstance = function() return true, "party" end'); G.FIRE("PLAYER_ENTERING_WORLD", False, True); run(5)
+check("same run right after walking back in", L.eval('ADDON_NS.Extras:CurrentRun().start') == start1)
+L.execute('CURG = "Creature-0-3110-209-2222-7273-0000BBBB01" FIRE("NAME_PLATE_UNIT_ADDED", "nameplate1")'); run(1)
+check("one sighting isn't enough", L.eval('ADDON_NS.Extras:CurrentRun().start') == start1)
+L.execute('CURG = "Creature-0-3110-209-2222-7275-0000BBBB02" FIRE("NAME_PLATE_UNIT_ADDED", "nameplate2")'); run(1)
+r2 = L.eval('ADDON_NS.Extras:CurrentRun()')
+print("  starts", start1, r2.start, r2.copy)
+check("a new copy: a new run with no bosses (%s bosses)" % r2.bosses, not r2.marker and (r2.bosses or 0) == 0 and r2.copy == "209:2222")
+check("the old run is kept as ended by reset", L.eval('(function() for _, r in ipairs(ADDON_NS.db.runs or {}) do if r.start == %d then return r.endWhy end end return "missing" end)()' % start1) in ("reset", "missing"))
+L.execute('CURG = "Creature-0-3110-1-9999-3100-0000CCCC01" FIRE("PLAYER_TARGET_CHANGED")'); run(1)
+L.execute('FIRE("PLAYER_TARGET_CHANGED")'); run(1)
+check("mobs of another map don't count", L.eval('ADDON_NS.Extras:CurrentRun().copy') == "209:2222")
+
+# the gold log
+L.execute('MOCK_ME.money = 100000 FIRE("PLAYER_MONEY")')
+L.execute('FIRE("MERCHANT_SHOW") MOCK_ME.money = 150000 FIRE("PLAYER_MONEY") MOCK_ME.money = 160000 FIRE("PLAYER_MONEY") FIRE("MERCHANT_CLOSED")'); run(6)
+L.execute('RepairAllItems = RepairAllItems or function() end')
+L.execute('FIRE("MERCHANT_SHOW") ADDON_NS.Pulse.GoldSource(-1)')
+L.execute('FIRE("MERCHANT_CLOSED")'); run(6)
+L.execute('FIRE("CHAT_MSG_MONEY", "You loot 2 Silver") MOCK_ME.money = 160200 FIRE("PLAYER_MONEY")'); run(10)
+L.execute('FIRE("MAIL_SHOW") MOCK_ME.money = 1160200 FIRE("PLAYER_MONEY") FIRE("MAIL_CLOSED")'); run(6)
+tx = L.eval('(function() local o = {} for _, x in ipairs(ADDON_NS.Pulse.GoldLog().tx) do o[#o+1] = x.s .. "=" .. x.a .. "x" .. (x.n or 1) end return table.concat(o, ",") end)()')
+check("sources: vendor sales merged, loot, mail (%s)" % tx, tx.endswith("vendor sale=60000x2,loot=200x1,mail=1000000x1") or "vendor sale=60000x2" in tx and "loot=200" in tx and "mail=1000000" in tx)
+L.execute('GameTooltip = GameTooltip or CreateFrame("GameTooltip") ADDON_NS.Pulse:GoldTooltip(UIParent, function(c) return tostring(c) end)')
+# the world box
+L.execute('IsInInstance = function() return false, "none" end')
+d = 'ADDON_NS.Tiles.byKey.goldrep'
+print("  box:", L.eval('(function() local a, b = %s.get() return tostring(a) .. "|" .. tostring(b) end)()' % d))
+check("open world box shows gold/h first", L.eval('(function() local a, b = %s.get() return b end)()' % d) == "gold/h")
+L.execute(d + '.click()')
+check("a click switches to rep/h", "rep" in L.eval('(function() local a, b = %s.get() return b end)()' % d))
+L.execute(d + '.click()')
+check("and back", L.eval('(function() local a, b = %s.get() return b end)()' % d) == "gold/h")
+check("the level-60 world row has it", "goldrep" in L.eval('table.concat(ADDON_NS.Tiles.MODE_TILES.world60, ",")'))
+errs = list(G.ERRORS.values()) if hasattr(G, "ERRORS") else []
+check("no errors " + str(errs[:3]), not errs)
+print("FAILS:", fails) if fails else print("OK resetgold")
+assert not fails

@@ -296,7 +296,11 @@ local function onWorld()
       run.outGroup, run.outN = X.GroupNames()
     end
   end
-  if run and inInst and (kind == "party" or kind == "raid") then run.leftAt, run.outGroup, run.outN, run.deadFor = nil, nil, nil, nil end
+  if run and inInst and (kind == "party" or kind == "raid") then
+    -- (1.5.8) back inside: when you last walked out (the end of the run if this turns out to be a new copy)
+    if run.leftAt then run.lastOut = run.leftAt end
+    run.leftAt, run.outGroup, run.outN, run.deadFor = nil, nil, nil, nil
+  end
   X.CheckRunEnd()
 end
 
@@ -362,6 +366,47 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
   local name = msg:match(pat)
   if name and name == run.name then endRun("reset") end
 end)
+
+-- (1.5.8) a reset dungeon is a new copy of it. The game doesn't always say "has been reset" (only to
+-- the one who reset it, and not at all when a copy times out), but every creature's GUID carries the
+-- copy it lives in ("Creature-0-server-map-copy-npc-spawn"). Seeing mobs of another copy of the
+-- dungeon you're running (twice, to be sure) ends the old run and starts a new one.
+local copySeen, copyHits = nil, 0
+function X.CopyOf(guid)
+  if type(guid) ~= "string" or ns.isSecret(guid) then return nil end
+  local kind, map, copy = guid:match("^(%a+)%-%d+%-%d+%-(%d+)%-(%d+)%-%d+%-")
+  if kind ~= "Creature" and kind ~= "Vehicle" then return nil end
+  return map .. ":" .. copy, tonumber(map)
+end
+function X.SeeGUID(guid)
+  if not run or run.leftAt then return end
+  local key, map = X.CopyOf(guid)
+  if not key then return end
+  local here = ns.Bosses and ns.Bosses.curInstID
+  if here and map ~= here then return end
+  if not run.copy then run.copy = key copySeen, copyHits = nil, 0 return end
+  if key == run.copy then copySeen, copyHits = nil, 0 return end
+  if copySeen ~= key then copySeen, copyHits = key, 1 return end
+  copyHits = copyHits + 1
+  if copyHits < 2 then return end
+  -- a fresh copy: the old run ended when you left it
+  local name, raid = run.name, run.raid
+  copySeen, copyHits = nil, 0
+  run.endAt = run.endAt or run.lastOut or ns.Now()
+  run.endWhy = "reset"
+  finishRun()
+  X.StartRun(name, raid)
+  run.copy = key
+  ns:Fire("PULSE")
+end
+local function seeUnit(unit)
+  local ok, g = pcall(UnitGUID, unit)
+  if ok then X.SeeGUID(g) end
+end
+ns:On("NAME_PLATE_UNIT_ADDED", function(unit) seeUnit(unit) end)
+ns:On("PLAYER_TARGET_CHANGED", function() seeUnit("target") end)
+ns:On("UPDATE_MOUSEOVER_UNIT", function() seeUnit("mouseover") end)
+ns:On("UNIT_DIED", function(guid) X.SeeGUID(guid) end)
 
 ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(2, onWorld) end)
 ns:On("PLAYER_LOGIN", function()

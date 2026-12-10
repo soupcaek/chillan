@@ -1382,3 +1382,127 @@ ns.Comm:Handle("PV", function(f, sender)
   ns:Fire("PVP")
 end)
 ns:On("PLAYER_LOGIN", function() C_Timer.After(30, P.SharePvP) end)
+
+---------------------------------------------------------------------------
+-- (1.5.8) where today's gold came from and went: every change of your money, with its source
+-- (worked out from what was open or just happened), so the gold tiles can show the sources and the
+-- ten biggest moves on hover. Kept per character for today.
+---------------------------------------------------------------------------
+local open = {}
+for _, pair in ipairs({
+  { "MERCHANT_SHOW", "MERCHANT_CLOSED", "vendor" }, { "MAIL_SHOW", "MAIL_CLOSED", "mail" },
+  { "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ah" }, { "TRADE_SHOW", "TRADE_CLOSED", "trade" },
+  { "TAXIMAP_OPENED", "TAXIMAP_CLOSED", "flight" }, { "TRAINER_SHOW", "TRAINER_CLOSED", "trainer" },
+  { "QUEST_COMPLETE", "QUEST_FINISHED", "quest" }, { "LOOT_OPENED", "LOOT_CLOSED", "loot" },
+}) do
+  ns:On(pair[1], function() open[pair[3]] = GetTime() end)
+  -- closing: keep it a moment (the money arrives a little after the window closes)
+  ns:On(pair[2], function() local t = open[pair[3]] if t then open[pair[3]] = -GetTime() end end)
+end
+local recent = {}
+local function mark(key) recent[key] = GetTime() end
+ns:On("QUEST_TURNED_IN", function() mark("quest") end)
+ns:On("CHAT_MSG_MONEY", function() mark("loot") end)
+if hooksecurefunc then
+  if RepairAllItems then pcall(hooksecurefunc, "RepairAllItems", function() mark("repair") end) end
+end
+local function isOpen(key)
+  local t = open[key]
+  if not t then return false end
+  if t > 0 then return true end
+  return GetTime() + t < 3
+end
+local function fresh(key, sec) return recent[key] and GetTime() - recent[key] < (sec or 3) end
+-- the auction house's own mail: "Auction successful" (MarketAH marks it when it reads invoices)
+function P.GoldSource(delta)
+  if fresh("repair", 2) and delta < 0 then return "repair" end
+  if isOpen("ah") then return delta < 0 and "ah buy" or "ah" end
+  if isOpen("mail") then return delta > 0 and "mail" or "postage" end
+  if isOpen("vendor") then return delta > 0 and "vendor sale" or "vendor buy" end
+  if isOpen("trade") then return "trade" end
+  if isOpen("flight") then return "flight" end
+  if isOpen("trainer") then return "training" end
+  if fresh("quest", 3) or isOpen("quest") then return "quest" end
+  if fresh("loot", 2) or isOpen("loot") then return "loot" end
+  return delta > 0 and "other in" or "other out"
+end
+P.GOLD_NAMES = {
+  repair = "Repairs", ah = "Auction house", ["ah buy"] = "Auction house buys", mail = "Mail (sales, gifts)",
+  postage = "Postage", ["vendor sale"] = "Sold to vendors", ["vendor buy"] = "Bought from vendors", trade = "Trades",
+  flight = "Flights", training = "Training", quest = "Quests", loot = "Looted",
+  ["other in"] = "Other", ["other out"] = "Other",
+}
+local function goldLog()
+  local me = ns.Comm and ns.Comm.MyFull and ns.Comm:MyFull() or "?"
+  ns.db.goldLog = ns.db.goldLog or {}
+  local g = ns.db.goldLog[me]
+  if not g or g.day ~= dayKey() then
+    g = { day = dayKey(), tx = {} }
+    ns.db.goldLog[me] = g
+  end
+  return g
+end
+P.GoldLog = goldLog
+local logMoney
+ns:On("PLAYER_MONEY", function()
+  local m = money()
+  if not m then return end
+  if logMoney and m ~= logMoney then
+    local d = m - logMoney
+    local src = P.GoldSource(d)
+    local g = goldLog()
+    local last = g.tx[#g.tx]
+    local zone = (GetRealZoneText and GetRealZoneText()) or ""
+    -- the same thing again within a few seconds (selling a bag of junk, looting a pack): one line
+    if last and last.s == src and (last.a > 0) == (d > 0) and ns.Now() - last.t < 8 then
+      last.a, last.n, last.t = last.a + d, (last.n or 1) + 1, ns.Now()
+    else
+      g.tx[#g.tx + 1] = { t = ns.Now(), a = d, s = src, z = zone }
+      if #g.tx > 400 then table.remove(g.tx, 1) end
+    end
+  end
+  logMoney = m
+end)
+ns:On("PLAYER_LOGIN", function() logMoney = money() end)
+ns:On("PLAYER_ENTERING_WORLD", function() logMoney = logMoney or money() end)
+
+-- the tooltip: today's net, by source, then the ten biggest moves
+function P:GoldTooltip(owner, goldText)
+  local g = goldLog()
+  local sums, inn, out = {}, 0, 0
+  for _, x in ipairs(g.tx) do
+    local name = P.GOLD_NAMES[x.s] or x.s
+    sums[name] = (sums[name] or 0) + x.a
+    if x.a > 0 then inn = inn + x.a else out = out - x.a end
+  end
+  local net = P.GoldDay() or (inn - out)
+  local function signed(v) return (v < 0 and "−" or "+") .. goldText(math.abs(v)) end
+  GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+  GameTooltip:AddDoubleLine("Gold today", signed(net), 1, 1, 1, net < 0 and 0.88 or 0.37, net < 0 and 0.42 or 0.8, net < 0 and 0.42 or 0.54)
+  if #g.tx == 0 then
+    GameTooltip:AddLine("Nothing in or out yet today (since this was added).", 0.52, 0.55, 0.57, true)
+    GameTooltip:Show()
+    return
+  end
+  GameTooltip:AddDoubleLine("in " .. goldText(inn), "out " .. goldText(out), 0.52, 0.55, 0.57, 0.52, 0.55, 0.57)
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine("BY SOURCE", 0.52, 0.55, 0.57)
+  local list = {}
+  for name, v in pairs(sums) do list[#list + 1] = { name = name, v = v } end
+  table.sort(list, function(a, b) return math.abs(a.v) > math.abs(b.v) end)
+  for i = 1, math.min(8, #list) do
+    local x = list[i]
+    GameTooltip:AddDoubleLine(x.name, signed(x.v), 0.9, 0.9, 0.9, x.v < 0 and 0.88 or 0.37, x.v < 0 and 0.42 or 0.8, x.v < 0 and 0.42 or 0.54)
+  end
+  local big = {}
+  for _, x in ipairs(g.tx) do big[#big + 1] = x end
+  table.sort(big, function(a, b) return math.abs(a.a) > math.abs(b.a) end)
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine("BIGGEST TODAY", 0.52, 0.55, 0.57)
+  for i = 1, math.min(10, #big) do
+    local x = big[i]
+    local left = date("%H:%M", x.t) .. "  " .. (P.GOLD_NAMES[x.s] or x.s) .. ((x.n or 1) > 1 and (" ×" .. x.n) or "") .. ((x.z or "") ~= "" and ("  · " .. x.z) or "")
+    GameTooltip:AddDoubleLine(left, signed(x.a), 0.8, 0.8, 0.8, x.a < 0 and 0.88 or 0.37, x.a < 0 and 0.42 or 0.8, x.a < 0 and 0.42 or 0.54)
+  end
+  GameTooltip:Show()
+end
