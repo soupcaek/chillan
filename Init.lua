@@ -120,6 +120,7 @@ local function help()
   print("  /chill minibar – show/hide the minibar")
   print("  /chill debug – show technical status")
   print("  /chill perf – addon memory · /chill leak – a 10-minute leak test")
+  print("  /chill raid [auto|on|off] – raid mode: a slim, quiet bar in raids")
   print("  /chill toofast – \"too fast\" messages and what Chillan did before them")
   print("  /chill channel – reconnect to the gang channel")
   print("  /cg text – write in gang chat")
@@ -289,6 +290,16 @@ SlashCmdList.CHILLAN = function(msg)
       print(string.format("  %d. %s  %s", i, a.name == ADDON and ns.Colorize(a.name, ns.C.green) or a.name, mb(a.kb)))
     end
     if mine and mine > 6 then print(string.format("  %d. %s  %s", mine, ns.Colorize(ADDON, ns.C.green), mb(list[mine].kb))) end
+  elseif cmd == "raid" then
+    -- (1.5.9) raid mode: auto (in raid instances) · on (everywhere) · off; no word cycles through
+    local want = (rest or ""):lower():match("^%s*(%a+)")
+    if want ~= "auto" and want ~= "on" and want ~= "off" then
+      local order = { auto = "on", on = "off", off = "auto" }
+      want = order[ns.RaidMode.Setting()] or "auto"
+    end
+    ns.RaidMode:SetMode(want)
+    local say = { auto = "slim and quiet in raids", on = "always slim and quiet", off = "off" }
+    ns.Print("Raid mode: " .. say[want] .. ".")
   elseif cmd == "toofast" or cmd == "throttle" then
     -- (1.5.6) the last "You're doing that too fast" messages, and what Chillan did just before each
     local log = ns.db.tooFast or {}

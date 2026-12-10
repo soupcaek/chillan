@@ -91,6 +91,8 @@ function O:UpdateMinibar()
   local m = self.minibar
   if not m then return end
   if not ns.db.settings.minibar or not ns.db.code then m:Hide() return end
+  -- (1.5.9) raid mode: the slim raid bar stands in for the whole window
+  if ns.RaidMode and ns.RaidMode.Slim() then m:Hide() return end
   m:Show()
   local online = ns:SortedPeople(function(p, pid) return pid ~= ns.pid and ns:IsOnline(p) end)
   -- (1.4.55) in a battleground nobody's status can be heard, so no faces: they could be wrong
@@ -209,6 +211,15 @@ function O:PulseMenu(anchor)
   opt("Automatic (where you are)", not S.pulseMode, function() S.pulseMode = nil ns:Fire("PULSE_MODE") end)
   for _, k in ipairs({ "world", "dungeon", "raid", "bg" }) do
     opt("Always " .. ns.Pulse.MODES[k]:lower(), S.pulseMode == k, function() S.pulseMode = k ns:Fire("PULSE_MODE") end)
+  end
+  -- (1.5.9) raid mode
+  head("RAID MODE")
+  local rmS = ns.RaidMode and ns.RaidMode.Setting() or "auto"
+  opt("Slim and quiet in raids", rmS == "auto", function() ns.RaidMode:SetMode("auto") end)
+  opt("Always slim and quiet", rmS == "on", function() ns.RaidMode:SetMode("on") end)
+  opt("Off", rmS == "off", function() ns.RaidMode:SetMode("off") end)
+  if ns.RaidMode and ns.RaidMode.peek and ns.RaidMode.On() then
+    items[#items + 1] = { text = "   Fold back to the raid bar", color = C.text2, func = function() ns.RaidMode:Peek(false) end }
   end
   head("WATCHING")
   items[#items + 1] = { text = "   Choose who to watch…", color = C.text2, func = function() ns.Watch:Menu(anchor) end }
@@ -975,6 +986,7 @@ end
 
 function O:FlushCombatQueue()
   if inCombat() or #combatQ == 0 then return end
+  if ns.RaidQuiet and ns.RaidQuiet() then combatQ = {} return end
   local q = combatQ
   combatQ = {}
   local old, counts = {}, {}
@@ -1116,14 +1128,19 @@ function O:Init()
     local p = type(item) == "table" and ns:GetPerson(item.pid)
     log("card", (type(item) == "table" and tostring(item.kind) or "?") .. " from " .. (p and ns:PersonName(p) or "?")
       .. ((type(item) == "table" and item.also) and (" + " .. #item.also .. " more") or ""))
+    if ns.RaidQuiet and ns.RaidQuiet() then return end   -- (1.5.9) raid mode: no cards
     if not O:QueueOr("ding", item) then O:ShowDing(item) end
   end)
   ns:Listen("TOAST", function(info)
     log("toast", tostring(info and info.kind or "?") .. ": " .. tostring(info and info.title or ""))
+    if ns.RaidQuiet and ns.RaidQuiet() then return end   -- (1.5.9) raid mode: no toasts
     if not O:QueueOr("toast", info) then O:Toast(info) end
   end)
   ns:On("PLAYER_REGEN_ENABLED", function() C_Timer.After(1.5, function() O:FlushCombatQueue() end) end)
-  ns:Listen("SHOW_SUMMARY", function(sum, previous) O:ShowSummary(sum, previous) end)
+  ns:Listen("SHOW_SUMMARY", function(sum, previous)
+    if ns.RaidQuiet and ns.RaidQuiet() then return end
+    O:ShowSummary(sum, previous)
+  end)
 end
 
 -- the layer shown next to your status follows what the creatures around you say

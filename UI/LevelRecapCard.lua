@@ -189,7 +189,10 @@ function L:ShowBox(x)
   box:Show()
 end
 
-ns:Listen("LEVEL_RECAP", function(x) L:ShowBox(x) end)
+ns:Listen("LEVEL_RECAP", function(x)
+  if ns.RaidQuiet and ns.RaidQuiet() then return end   -- (1.5.9) raid mode
+  L:ShowBox(x)
+end)
 ns:On("PLAYER_REGEN_ENABLED", function()
   if pending then
     local x = pending

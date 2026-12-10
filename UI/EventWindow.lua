@@ -712,7 +712,9 @@ end
 
 function E:Apply()
   if not self.frame then return end
-  self.frame:SetShown(ns.db.settings.eventFeed and ns.codeHash ~= nil)
+  -- (1.5.9) raid mode: no feed while the window is folded to the raid bar
+  local slim = ns.RaidMode and ns.RaidMode.Slim()
+  self.frame:SetShown(ns.db.settings.eventFeed and ns.codeHash ~= nil and not slim)
   if ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
 end
 

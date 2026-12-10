@@ -632,6 +632,7 @@ local lastSoundAt = {}
 function ns.Sound(kind, pid)
   if not (ns.db and ns.db.settings.sounds) then return end
   if ns:Silenced(pid, kind) then return end
+  if ns.RaidQuiet and ns.RaidQuiet() then return end   -- (1.5.9) raid mode: no sounds
   -- samme lyd maks hvert 1,5 sek (flere meldinger på rad = ett «pop»)
   local now = GetTime()
   if lastSoundAt[kind] and (now - lastSoundAt[kind]) < 1.5 then return end

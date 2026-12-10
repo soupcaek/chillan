@@ -92,6 +92,7 @@ local queue = {}
 
 function R:Prompt(recap)
   if not enabled() or not recap then return end
+  if ns.RaidQuiet and ns.RaidQuiet() then return end   -- (1.5.9) raid mode: no prompts
   nextId = nextId + 1
   recap.id = nextId
   self.saved[recap.id] = recap
@@ -561,7 +562,11 @@ end
 -- hooks
 ---------------------------------------------------------------------------
 function R:Init()
-  ns:Listen("RUN_CARD", function(x) local r = R.Run(x) if r then R:Prompt(r) end end)
+  ns:Listen("RUN_CARD", function(x)
+    -- (1.5.9) a raid's end is one line in chat (UI/RaidMode.lua)
+    if ns.RaidMode and ns.RaidMode.TakesCard(x) then return end
+    local r = R.Run(x) if r then R:Prompt(r) end
+  end)
   ns:Listen("BG_CARD", function(x) local r = R.BG(x) if r then C_Timer.After(1, function() R:Prompt(r) end) end end)
 end
 

@@ -42,6 +42,7 @@ local function create()
 end
 
 ns:Listen("BRIEFING", function(info)
+  if ns.RaidQuiet and ns.RaidQuiet() then return end   -- (1.5.9) raid mode
   card = card or create()
   local ago = ns.Now() - (info.since or ns.Now())
   card.kicker:SetText("SINCE YOU LAST PLAYED")

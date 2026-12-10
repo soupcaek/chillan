@@ -332,6 +332,7 @@ end
 ns:Listen("BOSS_DOWN", function(name)
   local f = ns.NowCard and ns.NowCard.frame
   if not f or not f:IsShown() or ns.db.settings.dgBossCard == false then return end
+  if ns.RaidQuiet and ns.RaidQuiet() then return end   -- (1.5.9) raid mode: no kill card
   local data
   for _, b in ipairs(f.portData or {}) do if b.name == name then data = b end end
   if not data then

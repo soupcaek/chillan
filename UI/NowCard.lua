@@ -268,6 +268,8 @@ end
 
 function N:Moment(kind, data)
   if not data then return end
+  if ns.RaidQuiet and ns.RaidQuiet() then return end   -- (1.5.9) raid mode
+  if kind == "run" and ns.RaidMode and ns.RaidMode.TakesCard(data) then return end
   self.moment = { kind = kind, data = data, untilT = GetTime() + (MOMENT_SECS[kind] or 30) }
   self:Update()
 end

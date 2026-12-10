@@ -92,6 +92,7 @@ UI\PersonCard.lua
 UI\Tiles.lua
 UI\NowCard.lua
 UI\BossStrip.lua
+UI\RaidMode.lua
 UI\Watch.lua
 UI\EventWindow.lua
 UI\BGPanel.lua

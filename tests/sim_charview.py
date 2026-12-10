@@ -60,6 +60,8 @@ check("the panel scrolls: content taller than the sets list", LA.eval(t + '.gear
 check("shirt and tabard slots exist, not sent on the wire", LA.eval(t + '.gslots[19] ~= nil and ' + t + '.gslots[4] ~= nil') == True)
 check("the helm slot shows 66", LA.eval(t + '.gslots[1].lvl:GetText()') == "66")
 # B looks at A: compare against B's gear; bags greyed
+# (A is 60: B knows it from A's status; the status timing in the mock depends on load order)
+LB.execute('(function() local p = ADDON_NS.db.people[%r] for _, c in pairs(p and p.chars or {}) do c.level = 60 end end)()' % aPid)
 LB.execute('ADDON_NS.Window:Create() ADDON_NS.Window.frame:Show() ADDON_NS.Window:Select("inventory")'); run(1)
 tb = 'ADDON_NS.Window.tabs.inventory'
 LB.execute(tb + ':PickPerson(%r)' % aPid)
