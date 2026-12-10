@@ -2,6 +2,13 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.5.8", date = "10.12", items = {
+    "Dungeon runs split like DungeonJournal: a reset (the reset message, a new copy of the mobs, or a boss killed again after you walked out) starts a fresh run, so bosses and gold start over",
+    "Gang feed: your own runs are never merged into one line any more (no more \"ZF 8/9\" after a 3-boss run), and the run time and gang record show the right run",
+    "Gold: hover gold today, gold/h or gold for where your money came from (vendor, loot, mail, AH, quests) and the biggest transactions",
+    "Open world: the gold/h box switches to rep/h with a click; honor today switches to bosses today",
+    "Shopping lists: bought items no longer stay \"nothing to buy\" after you used them, so you can buy again for new gear",
+    "Zul'Farrak: Gahz'rilla is optional, so 8 bosses is a full run" } },
   { v = "1.5.7", date = "10.12", items = {
     "With the chat detached or closed, drag the corner of the Chillan? bar to make it wider or narrower (the width is saved)" } },
   { v = "1.5.6", date = "07.12", items = {
