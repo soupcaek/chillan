@@ -2,6 +2,11 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.5.9", date = "10.12", items = {
+    "Raid mode: in a raid the whole Chillan window folds to one slim bar (bosses down, run time, wipes and the boss faces). No cards, toasts, prompts or sounds while you raid; everything is still tracked and shared with the gang",
+    "Click the raid bar for the full window; it folds back at the next pull. Switch it in the ··· menu or with /chill raid (auto, on, off)",
+    "After a raid: one quiet line in your chat (\"Molten Core done in 1:52:10 · 10/10 · wipes: 2 · deaths: 31\") instead of the card",
+    "Boss faces are learned from the boss itself when you target it or see its nameplate, so raid bosses like Onyxia get their portrait" } },
   { v = "1.5.8", date = "10.12", items = {
     "Dungeon runs split like DungeonJournal: a reset (the reset message, a new copy of the mobs, or a boss killed again after you walked out) starts a fresh run, so bosses and gold start over",
     "Gang feed: your own runs are never merged into one line any more (no more \"ZF 8/9\" after a 3-boss run), and the run time and gang record show the right run",
