@@ -397,6 +397,8 @@ function E:Create()
     if prev then b:SetPoint("RIGHT", prev, "LEFT", 0, 0) else b:SetPoint("RIGHT", dock, "LEFT", -4, 0) end
     b:SetScript("OnClick", function() ns.db.settings.evFilter = key E:Redraw() end)
     self.filterBtns[key] = b
+    -- (1.6.0) attached (the usual), no header: don't flash the filters before it docks
+    if S.evDocked then b:Hide() end
     prev = b
   end
 
@@ -538,7 +540,7 @@ function E:SetMinimized(on, silent)
     if r then r:SetShown(not on) end
   end
   if self.grip and not on then self.grip:SetShown(not UI.IsLocked()) end
-  for _, b in pairs(self.filterBtns or {}) do b:SetShown(not on) end
+  for _, b in pairs(self.filterBtns or {}) do b:SetShown(not on and not f.noMove) end
   f:SetHeight(on and 28 or (f.noMove and (S.evDockH or sz.h)) or sz.h)
   if top and left and not silent and not f.noMove then
     -- re-anchor by the top-left corner so the header doesn't jump

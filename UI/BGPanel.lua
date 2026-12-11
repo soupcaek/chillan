@@ -719,7 +719,8 @@ function B:Apply()
   if E.msg then E.msg:SetShown(not on) end
   if E.feedCard then E.feedCard:SetShown(not on and E.frame.noMove and true or false) end
   if E.input then E.input:SetShown(not on) end
-  for _, b in pairs(E.filterBtns or {}) do b:SetShown(not on) end
+  -- (1.6.0) attached, the feed has no header: its filters stay hidden (they're in the bar's menu)
+  for _, b in pairs(E.filterBtns or {}) do b:SetShown(not on and not E.frame.noMove) end
   local was = self.on
   self.on = on
   -- (1.4.55) no resizing by hand in PvP mode (the height follows the panel)
