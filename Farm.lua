@@ -227,6 +227,10 @@ function F.NoteEntry(name, at)
   local copy = d.live[name]
   if copy and t - copy.at < HOUR then return false end
   d.live[name] = { at = t }
+  -- a guess (see NoteCapHit) gives way to a real copy once we'd be over the cap
+  if F.Lockouts().hour >= F.HOUR_CAP then
+    for i = #d.entries, 1, -1 do if d.entries[i].guess and t - d.entries[i].t < HOUR then table.remove(d.entries, i) break end end
+  end
   d.entries[#d.entries + 1] = { t = t, n = name }
   table.sort(d.entries, function(x, y) return x.t < y.t end)
   ns:Fire("PULSE")
@@ -244,17 +248,20 @@ function F.NoteMissedCopy(name, at)
   F.NoteReset(name)
   F.NoteEntry(name, at)
 end
--- "You have entered too many instances recently.": the game says 5, so it's 5 (a copy we missed is
--- added with the clock of the oldest one)
+-- "You have entered too many instances recently.": the game says 5, so it's 5. A copy we missed gets the
+-- clock of the newest one we know (not the oldest: then two would free at once, 5 -> 3); if a real copy
+-- turns up later while we're at 5, the guess makes room for it.
 function F.NoteCapHit()
   local d = db()
   prune(d)
   local L = F.Lockouts()
   if L.hour >= F.HOUR_CAP then return end
   local t = time()
-  local oldest = t
-  for _, e in ipairs(d.entries) do if t - e.t < HOUR and e.t < oldest then oldest = e.t end end
-  for _ = 1, F.HOUR_CAP - L.hour do table.insert(d.entries, 1, { t = oldest, n = "?", guess = true }) end
+  local newest
+  for _, e in ipairs(d.entries) do if t - e.t < HOUR and (not newest or e.t > newest) then newest = e.t end end
+  newest = newest or t
+  for _ = 1, F.HOUR_CAP - L.hour do d.entries[#d.entries + 1] = { t = newest, n = "?", guess = true } end
+  table.sort(d.entries, function(x, y) return x.t < y.t end)
   ns:Fire("PULSE")
 end
 local resetPat, capTexts
@@ -396,7 +403,6 @@ function F.LockTooltip(owner)
   if L.oldest then
     GameTooltip:AddDoubleLine(L.hour >= F.HOUR_CAP and "Next free in" or "Oldest frees in", ns.RaidMode.mmss(L.oldest), 0.75, 0.78, 0.82, 1, 1, 1)
   end
-  GameTooltip:AddLine("Every fresh copy of a dungeon you enter counts. Forever allows 5 an hour.", 0.52, 0.55, 0.57, true)
   GameTooltip:Show()
 end
 
