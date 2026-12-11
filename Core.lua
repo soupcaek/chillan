@@ -489,7 +489,8 @@ function ns.Coins(copper, short)
   local neg = copper < 0
   copper = math.abs(copper)
   local g, s, c = math.floor(copper / 10000), math.floor((copper % 10000) / 100), copper % 100
-  local function part(n, k) return "|cff" .. ns.COIN[k] .. ns.Num(n) .. k .. "|r" end
+  -- (dev3) the number in the text's own colour, only the g / s / c in its coin colour
+  local function part(n, k) return ns.Num(n) .. "|cff" .. ns.COIN[k] .. k .. "|r" end
   local out = {}
   if g > 0 then out[#out + 1] = part(g, "g") end
   if s > 0 and not (short and g >= 100) then out[#out + 1] = part(s, "s") end

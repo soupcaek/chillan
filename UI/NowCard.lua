@@ -528,9 +528,18 @@ local function place(f, rows, track)
       for i = 1, 3 do
         local t = CreateFrame("Frame", nil, f)
         t:SetHeight(36)
+        -- (dev3) the same colour as the stat tiles, with a thin border
         t.bg = UI.Track(t:CreateTexture(nil, "BACKGROUND"))
         t.bg:SetAllPoints()
-        t.bg:SetColorTexture(hex("181722"))
+        t.bg:SetColorTexture(hex(C.window))
+        t.lines = {}
+        for i, sp in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 }, { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+          local l = UI.Track(t:CreateTexture(nil, "BORDER"))
+          l:SetPoint(sp[1]) l:SetPoint(sp[2])
+          if sp[3] then l:SetWidth(sp[3]) else l:SetHeight(sp[4]) end
+          l:SetColorTexture(hex(C.line))
+          t.lines[i] = l
+        end
         t.v = UI.Text(t, 13, "bold", C.text)
         t.v:SetPoint("TOPLEFT", 8, -5)
         t.dot = t:CreateTexture(nil, "ARTWORK")

@@ -279,7 +279,9 @@ local function onWorld()
       finishRun()
       -- after /reload inside the same dungeon: carry on with the saved run (time, bosses, deaths)
       local saved = ns.db.curRun
-      if saved and saved.name == name and saved.char == ns.Comm:MyFull() and (ns.Now() - (saved.seen or 0)) < 1800 then
+      local resetAt = ns.db.resetAt and ns.db.resetAt[name]
+      if saved and saved.name == name and saved.char == ns.Comm:MyFull() and (ns.Now() - (saved.seen or 0)) < 1800
+        and not (resetAt and resetAt >= (saved.leftAt or saved.seen or 0)) then
         run = saved
       else
         run = nil
@@ -360,11 +362,29 @@ ns:On("GROUP_LEFT", function() C_Timer.After(1, X.CheckRunEnd) end)
 ns:On("LFG_UPDATE", function() C_Timer.After(1, X.CheckRunEnd) end)
 -- "Wailing Caverns has been reset."
 ns:On("CHAT_MSG_SYSTEM", function(msg)
-  if not run or type(msg) ~= "string" or ns.isSecret(msg) then return end
+  if type(msg) ~= "string" or ns.isSecret(msg) then return end
   local fmt = INSTANCE_RESET_SUCCESS or "%s has been reset."
   local pat = "^" .. fmt:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
   local name = msg:match(pat)
-  if name and name == run.name then endRun("reset") end
+  if not name then return end
+  -- (1.6.0) remember the reset: a run saved before it (a /reload outside) is never carried on
+  ns.db.resetAt = ns.db.resetAt or {}
+  ns.db.resetAt[name] = ns.Now()
+  if run and name == run.name then
+    endRun("reset")
+  else
+    local saved = ns.db.curRun
+    if saved and saved ~= run and saved.name == name then
+      saved.endAt = saved.endAt or saved.leftAt or saved.seen
+      saved.endWhy = "reset"
+      pcall(X.FinishSaved, saved)
+      -- its card (and the farm's run count), like any run that ends
+      if not saved.cardShown and saved.dur then
+        local ok, sum = pcall(X.RunSummary, X, saved)
+        if ok and sum then ns:Fire("RUN_CARD", sum) end
+      end
+    end
+  end
 end)
 
 -- (1.5.8) a reset dungeon is a new copy of it. The game doesn't always say "has been reset" (only to

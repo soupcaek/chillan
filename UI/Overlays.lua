@@ -223,11 +223,12 @@ function O:UpdateFarmButton()
   if not fb then return end
   local on = ns.Farm and ns.Farm.On()
   local s = on and ns.Farm.Cur()
+  -- (dev3) soft: a faint fill, no strong edge
   local col = on and (s.paused and C.amber or C.green) or C.muted
   fb.t:SetText(on and (s.paused and "PAUSED" or "FARM") or "Farm")
   UI.Track(fb.t):SetTextColor(hex(col))
   fb.bg:SetColorTexture(hex(col))
-  fb.bg:SetAlpha(on and 0.16 or 0.06)
+  fb.bg:SetAlpha(on and 0.07 or 0.04)
   fb:SetWidth(math.max(36, (fb.t:GetStringWidth() or 28) + 12))
 end
 ns:Listen("FARM", function() O:UpdateFarmButton() end)

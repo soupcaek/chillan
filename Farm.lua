@@ -239,6 +239,13 @@ C_Timer.After(0, function()
   if ns.Extras and ns.Extras.StartRun then
     hooksecurefunc(ns.Extras, "StartRun", function(name, raid, keep)
       if keep then return end
+      -- back into the same copy (the last run here ended a short while ago for another reason than a
+      -- reset, e.g. a long corpse run): not a new instance
+      local last = ns.db.runs and ns.db.runs[#ns.db.runs]
+      if last and last.name == name and last.endWhy ~= "reset" and (ns.Now() - (last.endAt or 0)) < 1800 then
+        local ra = ns.db.resetAt and ns.db.resetAt[name]
+        if not (ra and ra >= (last.endAt or 0) - 5) then return end
+      end
       pcall(F.NoteInstance, name)
     end)
   end

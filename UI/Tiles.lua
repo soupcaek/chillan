@@ -319,7 +319,7 @@ for _, d in ipairs({
   { key = "farmresets", name = "Instance resets this hour", get = function()
     local L = ns.Farm.Lockouts()
     local col = L.hour >= ns.Farm.HOUR_CAP and C.red or (L.hour == ns.Farm.HOUR_CAP - 1 and C.amber or nil)
-    return L.hour .. " / " .. ns.Farm.HOUR_CAP, "resets this hour", col
+    return L.hour .. " / " .. ns.Farm.HOUR_CAP, "resets", col
   end, hover = function(self) ns.Farm.LockTooltip(self) end },
   { key = "repair", name = "Repair so far", get = function()
     local cost = T.RepairCost()
