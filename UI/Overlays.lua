@@ -336,6 +336,7 @@ function O:PulseMenu(anchor)
   head("WATCHING")
   items[#items + 1] = { text = "   Choose who to watch…", color = C.text2, func = function() ns.Watch:Menu(anchor) end }
   opt("Show the Watching strip", S.watchStrip ~= false, function() S.watchStrip = (S.watchStrip == false) and true or false ns.Overlays:UpdateGroup() end)
+  opt("Show the rep / XP card", S.worldCard ~= false, function() ns.NowCard:SetWorldCard(S.worldCard == false) end)
   head("LAYOUT")
   opt("Gang feed attached", S.evDocked, function() ns.EventWindow:SetDocked(not S.evDocked) end)
   opt("Gang feed shown", S.eventFeed ~= false, function() S.eventFeed = not (S.eventFeed ~= false) ns.EventWindow:Apply() end)
@@ -396,7 +397,7 @@ function O:UpdateGroup()
   -- the Now card (1.1.0) hangs under the boxes, as wide as the bar
   local N = ns.NowCard and ns.NowCard.frame
   if N then
-    local showN = tilesOn and not ns.NowCard:Collapsed()
+    local showN = tilesOn and not ns.NowCard:Collapsed() and not ns.NowCard:WorldHidden()
     N:SetShown(showN and true or false)
     if showN then
       N:ClearAllPoints()

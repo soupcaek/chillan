@@ -18,6 +18,19 @@ local MOMENT_SECS = { ding = 20, run = 60, bg = 45 }
 function N:Collapsed()
   return self.inCombat and not ns.db.settings.pulsePin
 end
+-- (1.6.2) the rep / XP card (out in the world) can be hidden like the Watching box: right-click it,
+-- or ⋯ › Show the rep / XP card. Dungeon, raid, battleground, farm cards and moments still show.
+function N:WorldHidden()
+  if ns.db.settings.worldCard ~= false or self.moment then return false end
+  if ns.Farm and ns.Farm.On() then return false end
+  return ns.Pulse:Mode() == "world"
+end
+function N:SetWorldCard(on)
+  ns.db.settings.worldCard = on and true or false
+  if ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
+  self:Update()
+  if not on then ns.Print("The rep / XP card is hidden. Bring it back with … › Show the rep / XP card.") end
+end
 
 local function goldText(copper)
   if not copper then return "–" end
@@ -266,7 +279,12 @@ function N:Create()
     end
   end)
   f:SetScript("OnMouseUp", function(_, btn)
-    if N.moment then N.moment = nil N:Update() return end   -- a click closes the moment
+    if N.moment then N.moment = nil N:Update() if ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end return end   -- a click closes the moment
+    -- (1.6.2) right-click the rep / XP card: hide it
+    if btn == "RightButton" and ns.Pulse:Mode() == "world" and not (ns.Farm and ns.Farm.On()) then
+      UI.Menu(f, { { text = "Hide the rep / XP card", color = C.text2, func = function() N:SetWorldCard(false) end } }, true)
+      return
+    end
     ns.Window:Toggle("stats")
   end)
   f:SetScript("OnEnter", function(self) N:Tooltip(self) end)
@@ -289,6 +307,8 @@ function N:Moment(kind, data)
   if ns.RaidQuiet and ns.RaidQuiet() then return end   -- (1.5.9) raid mode
   if kind == "run" and ns.RaidMode and ns.RaidMode.TakesCard(data) then return end
   self.moment = { kind = kind, data = data, untilT = GetTime() + (MOMENT_SECS[kind] or 30) }
+  -- (1.6.2) a hidden rep / XP card still shows a moment
+  if ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
   self:Update()
 end
 
@@ -849,6 +869,11 @@ function N:Update()
   local dg = P:Danger()
 
   if self.moment and GetTime() > self.moment.untilT then self.moment = nil end
+  -- (1.6.2) the moment is over and the rep / XP card is hidden: away it goes
+  if self:WorldHidden() then
+    if ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
+    return
+  end
   if self.moment then
     rows = momentRows(f, self.moment)
 
