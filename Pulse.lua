@@ -1190,9 +1190,42 @@ function P:BGRep(anyTime)
 end
 
 -- (1.4.37) the watched faction ("Show as Experience Bar" in the reputation window), for the level 60 bar
+-- (1.6.2) every reputation you have (headers left out): { name, reaction, bmin, bmax, val, fid }
+function P.RepList()
+  local out = {}
+  local n = 0
+  if C_Reputation and C_Reputation.GetNumFactions then n = select(2, pcall(C_Reputation.GetNumFactions)) or 0
+  elseif GetNumFactions then n = select(2, pcall(GetNumFactions)) or 0 end
+  if type(n) ~= "number" or ns.isSecret(n) then return out end
+  for i = 1, n do
+    local name, reaction, bmin, bmax, val, header, hasRep, fid
+    if C_Reputation and C_Reputation.GetFactionDataByIndex then
+      local ok, d = pcall(C_Reputation.GetFactionDataByIndex, i)
+      if ok and type(d) == "table" then
+        name, reaction, bmin, bmax, val, fid = d.name, d.reaction, d.currentReactionThreshold, d.nextReactionThreshold, d.currentStanding, d.factionID
+        header, hasRep = d.isHeader, d.isHeaderWithRep
+      end
+    elseif GetFactionInfo then
+      local ok, a1, _, a3, a4, a5, a6, _, _, a9, _, a11, _, _, a14 = pcall(GetFactionInfo, i)
+      if ok then name, reaction, bmin, bmax, val, header, hasRep, fid = a1, a3, a4, a5, a6, a9, a11, a14 end
+    end
+    if type(name) == "string" and not ns.isSecret(name) and (not header or hasRep) and type(val) == "number" and not ns.isSecret(val) then
+      out[#out + 1] = { name = name, reaction = reaction, bmin = bmin, bmax = bmax, val = val, fid = fid }
+    end
+  end
+  return out
+end
+
 function P.WatchedRep()
   local name, reaction, bmin, bmax, val, fid
-  if C_Reputation and C_Reputation.GetWatchedFactionData then
+  -- (1.6.2) the one picked on the card (+ / –) first
+  local pick = ns.db and ns.db.settings.cardFaction
+  if pick then
+    for _, r in ipairs(P.RepList()) do
+      if r.name == pick then name, reaction, bmin, bmax, val, fid = r.name, r.reaction, r.bmin, r.bmax, r.val, r.fid break end
+    end
+  end
+  if not name and C_Reputation and C_Reputation.GetWatchedFactionData then
     local ok, d = pcall(C_Reputation.GetWatchedFactionData)
     if ok and type(d) == "table" and d.name and not ns.isSecret(d.name) then
       name, reaction, bmin, bmax, val, fid = d.name, d.reaction, d.currentReactionThreshold, d.nextReactionThreshold, d.currentStanding, d.factionID

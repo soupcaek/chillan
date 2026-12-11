@@ -18,12 +18,39 @@ local MOMENT_SECS = { ding = 20, run = 60, bg = 45 }
 function N:Collapsed()
   return self.inCombat and not ns.db.settings.pulsePin
 end
--- (1.6.2) the rep / XP card (out in the world) can be hidden like the Watching box: right-click it,
--- or ⋯ › Show the rep / XP card. Dungeon, raid, battleground, farm cards and moments still show.
+-- (1.6.2) the rep / XP card (out in the world) has a + / – like the Watching box: pick the reputation
+-- it shows, or hide it (⋯ › Show the rep / XP card brings it back). Dungeon, raid, battleground, farm cards and moments still show.
 function N:WorldHidden()
   if ns.db.settings.worldCard ~= false or self.moment then return false end
   if ns.Farm and ns.Farm.On() then return false end
   return ns.Pulse:Mode() == "world"
+end
+function N:WorldMenu(anchor)
+  local items = {}
+  local P = ns.Pulse
+  if P.AtMax and P.AtMax() then
+    local pick = ns.db.settings.cardFaction
+    items[#items + 1] = { text = "REPUTATION ON THE CARD", color = C.muted, func = function() end }
+    items[#items + 1] = { text = (pick and "   " or "• ") .. "The one you watch in the game", color = C.text2, func = function()
+      ns.db.settings.cardFaction = nil N:Update() end }
+    local list = P.RepList()
+    local gained = P.sess and P.sess.rep or {}
+    table.sort(list, function(a, b)
+      local ga, gb = gained[a.name] or 0, gained[b.name] or 0
+      if ga ~= gb then return ga > gb end
+      if (a.reaction or 0) ~= (b.reaction or 0) then return (a.reaction or 0) > (b.reaction or 0) end
+      return a.name < b.name
+    end)
+    for i = 1, math.min(20, #list) do
+      local r = list[i]
+      local name = r.name
+      items[#items + 1] = { text = (pick == name and "• " or "   ") .. ns.ShortFaction(name)
+          .. ns.Colorize("  " .. tostring(P.StandingName(r.reaction)), C.dim), func = function()
+        ns.db.settings.cardFaction = name N:Update() end }
+    end
+  end
+  items[#items + 1] = { text = "Hide the rep / XP card", color = C.dim, func = function() N:SetWorldCard(false) end }
+  UI.Menu(anchor, items, true)
 end
 function N:SetWorldCard(on)
   ns.db.settings.worldCard = on and true or false
@@ -211,6 +238,16 @@ function N:Create()
     b:Hide()
     return b
   end
+  -- (1.6.2) + / – on the rep / XP card, like the Watching box
+  f.wmore = CreateFrame("Button", nil, f)
+  f.wmore:SetSize(40, 16)
+  f.wmore.t = UI.Text(f.wmore, 10, "semi", C.dim)
+  f.wmore.t:SetPoint("RIGHT")
+  f.wmore.t:SetText("+ / –")
+  f.wmore:SetScript("OnClick", function(b) N:WorldMenu(b) end)
+  f.wmore:SetScript("OnEnter", function(b) b.t:SetTextColor(hex(C.text)) end)
+  f.wmore:SetScript("OnLeave", function(b) b.t:SetTextColor(hex(C.dim)) end)
+  f.wmore:Hide()
   f.fstop = chip("Stop", C.red, "End the farm session (it goes to the history and the gang feed)", function() ns.Farm:Stop() end)
   f.fpause = chip("Pause", C.text2 or C.text, "Pause or carry on (the clock stops)", function() ns.Farm:TogglePause() end)
   -- (1.4.76) loot so far: hover for who got what
@@ -280,11 +317,7 @@ function N:Create()
   end)
   f:SetScript("OnMouseUp", function(_, btn)
     if N.moment then N.moment = nil N:Update() if ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end return end   -- a click closes the moment
-    -- (1.6.2) right-click the rep / XP card: hide it
-    if btn == "RightButton" and ns.Pulse:Mode() == "world" and not (ns.Farm and ns.Farm.On()) then
-      UI.Menu(f, { { text = "Hide the rep / XP card", color = C.text2, func = function() N:SetWorldCard(false) end } }, true)
-      return
-    end
+
     ns.Window:Toggle("stats")
   end)
   f:SetScript("OnEnter", function(self) N:Tooltip(self) end)
@@ -590,6 +623,16 @@ local function place(f, rows, track)
   elseif f.ftiles then
     for _, t in ipairs(f.ftiles) do t:Hide() end
   end
+  -- (1.6.2) the rep / XP card's + / –
+  f.wmore:ClearAllPoints()
+  if f.worldBtn and not f.farmBtns then
+    if headRight then f.wmore:SetPoint("RIGHT", headRight, "LEFT", -6, 0)
+    else f.wmore:SetPoint("RIGHT", f, "TOPRIGHT", -PAD, -(8 + 1 + f.card.stripH / 2 - 1)) end
+    f.wmore:Show()
+    headRight = f.wmore
+  else
+    f.wmore:Hide()
+  end
   -- (1.6.0) farm: pause and stop
   f.fstop:ClearAllPoints() f.fpause:ClearAllPoints()
   if f.farmBtns then
@@ -864,6 +907,7 @@ function N:Update()
   f.portData, f.nextData, f.chipData = nil, nil, nil
   f.gatherRow = nil
   f.lootDrops, f.lootExtra = nil, nil
+  f.worldBtn = (mode == "world" and not self.moment) or nil
   f.head:SetText("") f.big:SetText("") f.bigSub:SetText("") f.right:SetText("")
   f.head:SetTextColor(hex(C.text2))
   local dg = P:Danger()
