@@ -175,7 +175,7 @@ function O:UpdateMinibar()
   m.status:ClearAllPoints()
   m.status:SetPoint("LEFT", m.statusX, 0)
   w = w + m.status:GetWidth() + 2
-  w = w + 52 + 50   -- pin, ⋯ and (1.6.0) the FARM switch
+  w = w + 52 + 50 + 48   -- pin, ⋯, (1.6.0) the FARM switch and (1.6.2) Reset
   if not m.more then O:CreatePulseButtons(m) end
   m.naturalW = w
   if ns.Tiles and ns.Tiles.holder then ns.Tiles:Layout() else self:FitMinibar() end
@@ -215,8 +215,64 @@ function O:CreatePulseButtons(m)
   end)
   fb:SetScript("OnLeave", function() GameTooltip:Hide() end)
   m.farmBtn = fb
+  -- (1.6.2) Reset instances: one click outside (a second one to confirm in a group); only when the
+  -- game would let you (outside, and the leader in a group). Tells the group in party chat.
+  local rb = CreateFrame("Button", nil, m)
+  rb:SetSize(40, 18)
+  rb.bg = UI.Track(rb:CreateTexture(nil, "BACKGROUND"))
+  rb.bg:SetAllPoints()
+  rb.t = UI.Text(rb, 10, "bold", C.muted)
+  rb.t:SetPoint("CENTER")
+  rb:SetScript("OnClick", function() O:ResetClick() end)
+  rb:SetScript("OnEnter", function(self)
+    local ok, why = O:CanReset()
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Reset instances", 1, 1, 1)
+    if ok then
+      GameTooltip:AddLine(IsInGroup() and "Click twice: resets every dungeon copy of your group" or "Click: resets your dungeon copies", 0.75, 0.78, 0.82, true)
+    else
+      GameTooltip:AddLine(why, 0.52, 0.55, 0.57, true)
+    end
+    GameTooltip:Show()
+  end)
+  rb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  m.resetBtn = rb
   O:UpdateFarmButton()
 end
+
+-- can you reset now? (outside an instance, and the leader if you're in a group)
+function O:CanReset()
+  local okI, inI, kind = pcall(IsInInstance)
+  if okI and inI and (kind == "party" or kind == "raid") then return false, "Step outside the dungeon to reset it" end
+  if IsInGroup() and not (UnitIsGroupLeader and UnitIsGroupLeader("player")) then return false, "Only the group leader can reset" end
+  return true
+end
+function O:ResetClick()
+  local rb = self.minibar and self.minibar.resetBtn
+  if not rb or not self:CanReset() then return end
+  if IsInGroup() and not (rb.armed and GetTime() - rb.armed < 4) then
+    rb.armed = GetTime()
+    self:UpdateFarmButton()
+    C_Timer.After(4, function() if rb.armed and GetTime() - rb.armed >= 3.9 then rb.armed = nil self:UpdateFarmButton() end end)
+    return
+  end
+  rb.armed = nil
+  O.resetAsked = GetTime()
+  pcall(ResetInstances)
+  self:UpdateFarmButton()
+end
+-- the game's "X has been reset." after our click, in a group: one line to the party
+ns:On("CHAT_MSG_SYSTEM", function(msg)
+  if not O.resetAsked or GetTime() - O.resetAsked > 10 then return end
+  if type(msg) ~= "string" or ns.isSecret(msg) or not IsInGroup() then return end
+  local fmt = INSTANCE_RESET_SUCCESS or "%s has been reset."
+  local pat = "^" .. fmt:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
+  if not msg:match(pat) then return end
+  if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
+  pcall(SendChatMessage, msg, IsInRaid() and "RAID" or "PARTY")
+end)
+ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(1, function() O:UpdateFarmButton() end) end)
+ns:On("GROUP_ROSTER_UPDATE", function() O:UpdateFarmButton() end)
 
 function O:UpdateFarmButton()
   local fb = self.minibar and self.minibar.farmBtn
@@ -230,6 +286,18 @@ function O:UpdateFarmButton()
   fb.bg:SetColorTexture(hex(col))
   fb.bg:SetAlpha(on and 0.07 or 0.04)
   fb:SetWidth(math.max(36, (fb.t:GetStringWidth() or 28) + 12))
+  -- (1.6.2) the reset button beside it
+  local rb = self.minibar.resetBtn
+  if rb then
+    local can = self:CanReset()
+    local armed = rb.armed and true or false
+    local rcol = armed and C.amber or (can and C.text2 or C.dim)
+    rb.t:SetText(armed and "Sure?" or "Reset")
+    UI.Track(rb.t):SetTextColor(hex(rcol))
+    rb.bg:SetColorTexture(hex(rcol))
+    rb.bg:SetAlpha(armed and 0.12 or (can and 0.05 or 0.02))
+    rb:SetWidth(math.max(36, (rb.t:GetStringWidth() or 28) + 12))
+  end
 end
 ns:Listen("FARM", function() O:UpdateFarmButton() end)
 
@@ -306,6 +374,10 @@ function O:FitMinibar()
     if m.farmBtn then
       m.farmBtn:ClearAllPoints()
       m.farmBtn:SetPoint("RIGHT", m.pin, "LEFT", -4, 0)
+      if m.resetBtn then
+        m.resetBtn:ClearAllPoints()
+        m.resetBtn:SetPoint("RIGHT", m.farmBtn, "LEFT", -4, 0)
+      end
       O:UpdateFarmButton()
     end
   end
