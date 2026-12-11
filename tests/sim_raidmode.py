@@ -11,14 +11,25 @@ L.execute('IsInInstance = function() return true, "raid" end; GetInstanceInfo = 
 G.FIRE("PLAYER_ENTERING_WORLD", False, True); run(4)
 RM = 'ADDON_NS.RaidMode'
 check("raid mode is on in a raid", L.eval(RM + '.On()') is True)
-check("the slim bar shows", L.eval(RM + '.frame and ' + RM + '.frame:IsShown()') is True)
-check("the window is folded (bar hidden)", not L.eval('ADDON_NS.Overlays.minibar:IsShown()'))
-check("no gang feed", not L.eval('ADDON_NS.EventWindow.frame and ADDON_NS.EventWindow.frame:IsShown()'))
-r = L.eval('ADDON_NS.Extras:CurrentRun()')
-print("  run:", r and r.name, r and r.raid)
-txt = L.eval(RM + '.frame.stats:GetText() or ""')
-print("  bar:", L.eval(RM + '.frame.name:GetText()'), "|", txt)
-check("the bar says bosses and wipes", "wipes" in txt and "/" in txt)
+check("the window stays (bar shown)", L.eval('ADDON_NS.Overlays.minibar:IsShown()'))
+check("raid tiles: bosses, time, wipes, deaths", list(L.eval('ADDON_NS.Tiles:List()').values()) == ["bossesx", "runtime", "wipes", "rdeaths"])
+check("the gang feed is folded", not L.eval('ADDON_NS.EventWindow.frame and ADDON_NS.EventWindow.frame:IsShown()'))
+check("the folded chat line shows", L.eval(RM + '.line and ' + RM + '.line:IsShown()'))
+L.execute('ADDON_NS.EventWindow:Add("chat", "Eirik: who has the ony head?", time(), nil, "x")'); run(1)
+lt = L.eval(RM + '.line.last:GetText()') or ""; bt = L.eval(RM + '.line.badge:GetText()') or ""
+print("  line:", bt, "|", lt)
+check("the newest message and how many new", "ony head" in lt and bt == "1 new")
+L.execute(RM + '.line:GetScript("OnClick")(' + RM + '.line)'); run(1)
+check("click: the chat opens", L.eval('ADDON_NS.EventWindow.frame:IsShown()') and not L.eval(RM + '.line:IsShown()'))
+L.execute('FIRE("PLAYER_REGEN_DISABLED")'); run(1)
+check("the pull folds it again", L.eval(RM + '.line:IsShown()') and not L.eval('ADDON_NS.EventWindow.frame:IsShown()'))
+# the deaths tile: just the number, the list on hover
+L.execute('local r = ADDON_NS.Extras:CurrentRun() r.deaths = 11 r.deathsBy = { ["Helse"] = 3, ["Adee"] = 2, ["Kenny"] = 6 }')
+v, sub = L.eval('ADDON_NS.Tiles.byKey.rdeaths.get()')
+check("deaths tile: 11 deaths (%s %s)" % (v, sub), v == "11" and sub == "deaths")
+L.execute('TIPL = {} local o = GameTooltip.AddDoubleLine GameTooltip.AddDoubleLine = function(self, a, b, ...) TIPL[#TIPL+1] = a .. "=" .. b end ADDON_NS.Tiles.byKey.rdeaths.hover(UIParent)')
+tl = list(L.eval('TIPL').values())
+check("hover: who died most, a list (%s)" % tl, tl[:3] == ["Kenny=6", "Helse=3", "Adee=2"])
 # the boss's face: learned from the unit when you target it
 L.execute('''
 UnitExists = function(u) return u == "target" end
@@ -42,18 +53,13 @@ L.execute('ADDON_NS:Fire("RUN_CARD", { name = "Molten Core", raid = true, dur = 
 msgs = L.eval('table.concat(DEFAULT_CHAT_FRAME._msgs or {}, "\\n")') or ""
 check("one quiet line after the raid", "Molten Core done in 1:52:10 · 10/10 · wipes: 2 · deaths: 31" in msgs)
 check("no recap prompt for a raid", not L.eval('ADDON_NS.Recap and ADDON_NS.Recap.pill and ADDON_NS.Recap.pill:IsShown()'))
-# a click: the full window until the next pull
-L.execute(RM + '.frame:GetScript("OnClick")(' + RM + '.frame)'); run(1)
-check("click: the full window", L.eval('ADDON_NS.Overlays.minibar:IsShown()') and not L.eval(RM + '.frame:IsShown()'))
-L.execute('FIRE("PLAYER_REGEN_DISABLED")'); run(1)
-check("the pull folds it back", L.eval(RM + '.frame:IsShown()') and not L.eval('ADDON_NS.Overlays.minibar:IsShown()'))
 # off: the normal window in a raid
 L.execute(RM + ':SetMode("off")'); run(1)
-check("off: normal window", L.eval('ADDON_NS.Overlays.minibar:IsShown()') and not L.eval(RM + '.frame:IsShown()'))
+check("off: the feed as usual", L.eval('ADDON_NS.EventWindow.frame:IsShown()') and not L.eval(RM + '.line:IsShown()'))
 L.execute(RM + ':SetMode("auto")')
 # leaving the raid: everything back
 L.execute('IsInInstance = function() return false, "none" end'); G.FIRE("PLAYER_ENTERING_WORLD", False, True); run(4)
-check("out of the raid: the window is back", L.eval('ADDON_NS.Overlays.minibar:IsShown()') and not L.eval(RM + '.frame:IsShown()'))
+check("out of the raid: no folded line", not L.eval(RM + '.line:IsShown()'))
 check("out of the raid: the feed is back", L.eval('ADDON_NS.EventWindow.frame:IsShown()') == (L.eval('ADDON_NS.db.settings.eventFeed') and True or False))
 L.execute('ADDON_NS:Fire("TOAST", { kind = "info", title = "x", text = "y" })'); run(2)
 check("toasts again outside", L.eval('TOASTED') >= 1)

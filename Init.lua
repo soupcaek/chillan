@@ -120,6 +120,7 @@ local function help()
   print("  /chill minibar – show/hide the minibar")
   print("  /chill debug – show technical status")
   print("  /chill perf – addon memory · /chill leak – a 10-minute leak test")
+  print("  /chill farm [pause|stop] – farm mode: gold/h, resets, the session in the tiles and card")
   print("  /chill raid [auto|on|off] – raid mode: a slim, quiet bar in raids")
   print("  /chill toofast – \"too fast\" messages and what Chillan did before them")
   print("  /chill channel – reconnect to the gang channel")
@@ -290,6 +291,13 @@ SlashCmdList.CHILLAN = function(msg)
       print(string.format("  %d. %s  %s", i, a.name == ADDON and ns.Colorize(a.name, ns.C.green) or a.name, mb(a.kb)))
     end
     if mine and mine > 6 then print(string.format("  %d. %s  %s", mine, ns.Colorize(ADDON, ns.C.green), mb(list[mine].kb))) end
+  elseif cmd == "farm" then
+    -- (1.6.0) farm mode on/off; "/chill farm pause" pauses
+    local w = (rest or ""):lower():match("^%s*(%a+)")
+    if w == "pause" then ns.Farm:TogglePause()
+    elseif w == "stop" or w == "off" then ns.Farm:Stop()
+    elseif w == "start" or w == "on" then ns.Farm:Start()
+    else ns.Farm:Toggle() end
   elseif cmd == "raid" then
     -- (1.5.9) raid mode: auto (in raid instances) · on (everywhere) · off; no word cycles through
     local want = (rest or ""):lower():match("^%s*(%a+)")

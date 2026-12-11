@@ -1,7 +1,7 @@
--- Chillan? – (1.5.9) raid mode: in a raid the whole Chillan window folds to one slim bar (the raid,
--- bosses down, run time and wipes, the boss portraits under it). No cards, no toasts, no prompts, no
--- reactions, no sounds. Everything is still tracked and still goes to the gang; after the raid one
--- quiet line in your chat. Click the bar for the full window until the next pull.
+-- Chillan? – (1.5.9) raid mode: in a raid the window stays as it is in a dungeon (tiles, boss faces),
+-- but nothing pops up: no cards, toasts, prompts, reactions or sounds. The gang chat folds to one line
+-- with the newest message; click it to read and write, it folds again at the next pull. Everything is
+-- still tracked and still goes to the gang; after the raid one quiet line in your chat.
 -- /chill raid: auto (in raid instances) · on (everywhere) · off.
 local ADDON, ns = ...
 local UI, C, hex = ns.UI, ns.C, ns.hex
@@ -30,8 +30,9 @@ function RM.On()
   if s == "on" then return true end
   return RM.InRaid()
 end
--- the window is folded to the slim bar (raid mode, not opened with a click)
-function RM.Slim() return RM.On() and not RM.peek end
+-- (1.5.9 v2) the window stays as it is; only the gang chat folds to one line, until you open it
+function RM.Folded() return RM.On() and not RM.peek end
+RM.Slim = function() return false end   -- (dev1's slim bar is gone)
 -- for the popups: a card, toast, prompt or sound stays away
 function ns.RaidQuiet()
   local ok, on = pcall(RM.On)
@@ -46,165 +47,99 @@ end
 RM.mmss = mmss
 
 ---------------------------------------------------------------------------
--- the slim bar
+-- the gang chat, folded: "GANG CHAT  3 new  Eirik: who has the ony head?   open"
 ---------------------------------------------------------------------------
-function RM:Create()
-  if self.frame then return self.frame end
-  local f = CreateFrame("Button", "ChillanRaidBar", UIParent)
-  self.frame = f
-  f:SetFrameStrata("MEDIUM")
-  f:SetSize(340, 64)
+RM.newCount = 0
+function RM:CreateLine()
+  if self.line then return self.line end
+  local f = CreateFrame("Button", "ChillanRaidChat", UIParent)
+  self.line = f
+  f:SetHeight(28)
   f:RegisterForClicks("LeftButtonUp")
-  f:RegisterForDrag("LeftButton")
-  f.panel = UI.OverlayPanel(f, C.window, C.inputLine, false)
-  f.panel:SetAllPoints()
-  f.panel:SetFrameLevel(f:GetFrameLevel())
-  f.logo = UI.Text(f, 12, "bold", C.text)
-  f.logo:SetPoint("TOPLEFT", PAD, -9)
-  f.logo:SetText(ns.Logo())
-  f.sep = UI.Text(f, 12, nil, C.dim)
-  f.sep:SetPoint("LEFT", f.logo, "RIGHT", 6, 0)
-  f.sep:SetText("|")
-  f.name = UI.Text(f, 12, "semi", C.text)
-  f.name:SetPoint("LEFT", f.sep, "RIGHT", 6, 0)
-  f.name:SetWordWrap(false)
-  f.stats = UI.Text(f, 12, "semi", C.text)
-  f.stats:SetPoint("TOPRIGHT", -PAD, -9)
-  f.stats:SetJustifyH("RIGHT")
-  f.name:SetPoint("RIGHT", f.stats, "LEFT", -8, 0)
-  f.nextT = UI.Text(f, 10, nil, C.muted)
-  f.nextT:SetJustifyH("RIGHT")
-  ns.BossStrip.Build(f)
-  -- moving it moves the window's own place (the bar sits where the window's top is)
-  f:SetScript("OnDragStart", function()
-    if UI.IsLocked() then return end
-    local m = ns.Overlays.minibar
-    if not m then return end
-    f.moving = true
-    m:StartMoving()
-  end)
-  f:SetScript("OnDragStop", function()
-    if not f.moving then return end
-    f.moving = nil
-    local m = ns.Overlays.minibar
-    m:StopMovingOrSizing()
-    local point, _, _, x, y = m:GetPoint(1)
-    ns.db.settings.minibarPos = { point = point, x = x, y = y }
-  end)
+  f.label = UI.Text(f, 10, "bold", C.text2 or C.text)
+  f.label:SetPoint("LEFT", PAD + 2, 0)
+  f.label:SetText("GANG CHAT")
+  f.badge = UI.Text(f, 10, "bold", C.accent)
+  f.badge:SetPoint("LEFT", f.label, "RIGHT", 8, 0)
+  f.open = UI.Text(f, 10, nil, C.muted)
+  f.open:SetPoint("RIGHT", -PAD - 2, 0)
+  f.open:SetText("open")
+  f.last = UI.Text(f, 11, nil, C.text)
+  f.last:SetPoint("LEFT", f.badge, "RIGHT", 8, 0)
+  f.last:SetPoint("RIGHT", f.open, "LEFT", -8, 0)
+  f.last:SetJustifyH("LEFT")
+  f.last:SetWordWrap(false)
+  f.top = f:CreateTexture(nil, "ARTWORK")
+  f.top:SetHeight(1)
+  f.top:SetPoint("TOPLEFT", 8, 0)
+  f.top:SetPoint("TOPRIGHT", -8, 0)
+  UI.Track(f.top):SetColorTexture(hex(C.line))
   f:SetScript("OnClick", function() RM:Peek(true) end)
   f:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-    GameTooltip:AddLine("Chillan? raid mode", 1, 1, 1)
-    GameTooltip:AddLine("Quiet: no cards, toasts, prompts or sounds while you raid. Everything is still tracked.", 0.75, 0.78, 0.82, true)
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Click: the full window (folds back at the next pull)", 0.52, 0.55, 0.57)
-    GameTooltip:AddLine("/chill raid: auto · on · off", 0.52, 0.55, 0.57)
+    self.open:SetTextColor(hex(C.text))
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Gang chat", 1, 1, 1)
+    GameTooltip:AddLine("Folded while you raid. Click to read and write; it folds again at the next pull.", 0.75, 0.78, 0.82, true)
     GameTooltip:Show()
   end)
-  f:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  f.tick = 0
-  f:SetScript("OnUpdate", function(self, el)
-    self.tick = self.tick + el
-    if self.tick < 1 then return end
-    self.tick = 0
-    RM:Update()
-  end)
+  f:SetScript("OnLeave", function(self) self.open:SetTextColor(hex(C.muted)) GameTooltip:Hide() end)
   f:Hide()
+  self:SetLast(nil)
   return f
 end
 
--- what the bar shows: { name, n, total, secs, wipes, port = {…}, next }
-function RM.Data()
-  local r = ns.Extras and ns.Extras.CurrentRun and ns.Extras:CurrentRun()
-  local name = r and r.name
-  if not name then
-    local ok, iname = pcall(GetInstanceInfo)
-    name = ok and iname or "Raid"
-  end
-  local d = { name = name, wipes = r and r.wipes or 0, port = {} }
-  if r then
-    local okC, n, total = pcall(ns.Bosses.Count, ns.Bosses, r.name, r.killed)
-    if okC then d.n, d.total = n, total end
-    local from = ns.Extras.RunFrom and ns.Extras.RunFrom(r)
-    d.secs = from and (ns.Now() - from) or nil
-    local okL, list = pcall(ns.Bosses.For, ns.Bosses, r.name, r.killed, true)
-    if okL and type(list) == "table" then
-      for _, b in ipairs(list) do
-        if not b.opt then
-          local e = { name = b.name, killed = b.killed, secs = b.secs }
-          if not b.killed and not d.next then d.next = b.name end
-          d.port[#d.port + 1] = e
-        end
-      end
-    end
-  end
-  return d
+function RM:SetLast(text)
+  local f = self.line
+  if not f then return end
+  if text then self.lastText = text end
+  f.badge:SetText(self.newCount > 0 and (self.newCount .. " new") or "")
+  f.last:ClearAllPoints()
+  f.last:SetPoint("LEFT", self.newCount > 0 and f.badge or f.label, "RIGHT", 8, 0)
+  f.last:SetPoint("RIGHT", f.open, "LEFT", -8, 0)
+  f.last:SetText(self.lastText or ns.Colorize("the gang is quiet", C.muted))
 end
 
-function RM:Update()
-  local f = self.frame
-  if not f or not f:IsShown() then return end
-  local d = RM.Data()
-  f.name:SetText(d.name or "")
-  local dot = ns.Colorize("  ·  ", C.dim)
-  local prog = (d.n or 0) .. " / " .. (d.total or "?")
-  f.stats:SetText(prog .. dot .. (d.secs and mmss(d.secs) or "–") .. dot
-    .. ns.Colorize("wipes ", C.muted) .. (d.wipes or 0))
-  -- the portraits again only when the bosses changed (they're hovered, so not every second)
-  local sig = {}
-  for _, b in ipairs(d.port) do sig[#sig + 1] = b.name .. (b.killed and "+" or "") end
-  sig = table.concat(sig, "|") .. "@" .. math.floor(f:GetWidth())
-  if sig ~= f.sig then
-    f.sig = sig
-    f.portData = d.port
-    local okP, y = pcall(ns.BossStrip.Place, f, -24, PAD)
-    if not okP or type(y) ~= "number" then y = -24 end
-    if #d.port == 0 then y = -30 end
-    -- the next boss on the right of the portraits, when there's room in their row
-    f.nextT:ClearAllPoints()
-    local slot = 39
-    local width = f:GetWidth() - 2 * PAD
-    local perRow = math.max(1, math.floor((width + 5) / slot))
-    local used = (#d.port <= perRow) and #d.port * slot or width
-    if d.next and #d.port > 0 and width - used >= 90 then
-      f.nextT:SetPoint("RIGHT", f, "TOPRIGHT", -PAD, -24 - 6 - 17)
-      f.nextT:SetText("next " .. ns.Colorize(d.next, "E0B04F"))
-      f.nextT:Show()
-    else
-      f.nextT:Hide()
-    end
-    f:SetHeight(math.max(30, -y + 6))
-  end
+-- called by the window's layout: hang the folded chat under the last card; returns it (or nil)
+function RM:Line(anchor, tilesOn)
+  local show = RM.Folded() and tilesOn and ns.db and ns.db.settings.eventFeed ~= false and ns.codeHash ~= nil
+  local f = self:CreateLine()
+  if not show or not anchor then f:Hide() return nil end
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
+  f:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, 0)
+  f:SetFrameLevel((ns.Overlays.minibar and ns.Overlays.minibar:GetFrameLevel() or 1) + 5)
+  f:Show()
+  self:SetLast(nil)
+  return f
 end
 
--- show or hide the slim bar and fold or unfold the window
+-- a new gang message while folded: count it and show it
+local function stripStamp(t)
+  t = tostring(t or "")
+  return (t:gsub("^|c%x%x%x%x%x%x%x%x%d%d:%d%d|r%s+", ""))
+end
+function RM.OnFeed(kind, e)
+  if kind == "sep" or not RM.Folded() or not e or e == RM.lastE then return end
+  RM.lastE = e
+  RM.newCount = RM.newCount + 1
+  RM:SetLast(stripStamp(e and e.text))
+end
+
+-- show or hide things for the current state
 function RM:Apply()
-  local slim = RM.Slim() and ns.db and ns.db.settings.minibar and ns.db.code and true or false
-  local f = self:Create()
   local O = ns.Overlays
-  local m = O and O.minibar
-  if slim and m then
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", m, "TOPLEFT", 0, 0)
-    local w = (O.BaseWidth and O:BaseWidth()) or 340
-    f:SetWidth(math.max(260, math.min(700, w)))
-    f.sig = nil
-    f:Show()
-    self:Update()
-  else
-    f:Hide()
-  end
-  if (RM.wasSlim or false) ~= slim then
-    RM.wasSlim = slim
-    if O and O.UpdateMinibar then pcall(O.UpdateMinibar, O) end
-    if ns.Tiles and ns.Tiles.Layout then pcall(ns.Tiles.Layout, ns.Tiles) end
+  local folded = RM.Folded()
+  if not folded then RM.newCount = 0 end
+  if (RM.wasFolded or false) ~= folded then
+    RM.wasFolded = folded
     if ns.EventWindow and ns.EventWindow.Apply then pcall(ns.EventWindow.Apply, ns.EventWindow) end
     if O and O.UpdateGroup then pcall(O.UpdateGroup, O) end
-    if ns.NowCard and ns.NowCard.Relayout then pcall(ns.NowCard.Relayout, ns.NowCard) end
+    if ns.NowCard and ns.NowCard.Update then pcall(ns.NowCard.Update, ns.NowCard) end
+    if ns.Tiles and ns.Tiles.Layout then pcall(ns.Tiles.Layout, ns.Tiles) end
   end
 end
 
--- the full window for a look (click on the bar); folds back at the next pull or on leaving
+-- open the chat for a look (click on the folded line); folds back at the next pull or on leaving
 function RM:Peek(on)
   RM.peek = on and true or false
   RM:Apply()
@@ -215,6 +150,8 @@ function RM:SetMode(s)
   ns.db.settings.raidMode = s
   RM.peek = false
   RM:Apply()
+  if ns.NowCard and ns.NowCard.Update then pcall(ns.NowCard.Update, ns.NowCard) end
+  if ns.Tiles and ns.Tiles.Layout then pcall(ns.Tiles.Layout, ns.Tiles) end
 end
 
 ---------------------------------------------------------------------------
@@ -250,13 +187,16 @@ local function refresh()
 end
 ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(0.6, refresh) end)
 ns:On("ZONE_CHANGED_NEW_AREA", function() C_Timer.After(0.6, refresh) end)
--- the next pull folds a look back to the bar
+-- the next pull folds the chat again
 local function pull()
   if RM.peek and RM.On() then RM:Peek(false) end
 end
 ns:On("PLAYER_REGEN_DISABLED", pull)
 ns:On("ENCOUNTER_START", pull)
-ns:Listen("BOSS_DOWN", function() C_Timer.After(1, function() if RM.frame and RM.frame:IsShown() then RM.frame.sig = nil RM:Update() end end) end)
--- a boss's face just learned (or anything new): draw the portraits again
-ns:Listen("BOSS_LOOK", function() if RM.frame and RM.frame:IsShown() then RM.frame.sig = nil RM:Update() end end)
-ns:Listen("PULSE", function() if RM.frame and RM.frame:IsShown() then RM.frame.sig = nil end end)
+-- the feed: count what comes in while the chat is folded
+C_Timer.After(0, function()
+  if ns.EventWindow and ns.EventWindow.Add then hooksecurefunc(ns.EventWindow, "Add", function(self, kind)
+    local e = self.entries and self.entries[#self.entries]
+    pcall(RM.OnFeed, kind, e)
+  end) end
+end)

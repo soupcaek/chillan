@@ -282,6 +282,51 @@ for _, d in ipairs({
     local w = r and r.wipes or 0
     return tostring(w), w == 1 and "wipe" or "wipes", w > 0 and C.amber or nil
   end },
+  -- (1.5.9) raid mode v2: deaths this raid and who died most
+  { key = "rdeaths", name = "Deaths this raid", get = function()
+    local r = P():Run()
+    if not r then return "–", "deaths" end
+    return tostring(r.deaths or 0), (r.deaths == 1) and "death" or "deaths"
+  end, hover = function(self)
+    -- (1.5.9) hover: who died most this run, a list
+    local r = P():Run()
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Deaths this run", 1, 1, 1)
+    local list = {}
+    for name, k in pairs(r and r.deathsBy or {}) do list[#list + 1] = { n = name, k = k } end
+    table.sort(list, function(a, b) if a.k ~= b.k then return a.k > b.k end return a.n < b.n end)
+    if #list == 0 then GameTooltip:AddLine("Nobody has died yet", 0.52, 0.55, 0.57) end
+    for i, x in ipairs(list) do
+      if i > 25 then GameTooltip:AddLine("+ " .. (#list - 25) .. " more", 0.52, 0.55, 0.57) break end
+      GameTooltip:AddDoubleLine(tostring(x.n):gsub("%-.*$", ""), tostring(x.k), 0.92, 0.92, 0.96, 1, 1, 1)
+    end
+    GameTooltip:Show()
+  end },
+  -- (1.6.0) farm mode
+  { key = "farmtime", name = "Farm time", get = function()
+    local s = ns.Farm and ns.Farm.Cur()
+    if not s then return "–", "farm time" end
+    return ns.RaidMode.mmss(ns.Farm.Secs(s)), s.paused and "paused" or "farm time", s.paused and C.amber or nil
+  end, click = function() ns.Farm:TogglePause() end, tip = "Click: pause or carry on" },
+  { key = "farmgph", name = "Farm gold per hour", get = function()
+    local g = ns.Farm and ns.Farm.PerHour()
+    if not g then return "–", "gold / h" end
+    return ns.Farm.GoldShort(g), "gold / h", C.green
+  end },
+  { key = "farmgold", name = "Gold farmed", get = function()
+    local s = ns.Farm and ns.Farm.Cur()
+    if not s then return "–", "farmed" end
+    return ns.Farm.GoldShort(ns.Farm.Gold(s)), "farmed"
+  end, hover = function(self) ns.Farm.Tooltip(self) end },
+  { key = "farmruns", name = "Runs (dungeon) or mobs (open world)", get = function()
+    local s = ns.Farm and ns.Farm.Cur()
+    if not s then return "–", "runs" end
+    if s.inst then
+      local avg = (s.runs or 0) > 0 and math.floor(s.runSecs / s.runs) or nil
+      return tostring(s.runs or 0), avg and ("runs · avg " .. math.floor(avg / 60) .. "m") or "runs"
+    end
+    return ns.Num(s.mobs or 0), "mobs"
+  end, hover = function(self) ns.Farm.LockTooltip(self) end },
   { key = "repair", name = "Repair so far", get = function()
     local cost = T.RepairCost()
     if cost and cost > 0 then return goldText(cost), "repair so far" end
@@ -438,11 +483,13 @@ end
 T.MODE_TILES = {
   world = { "act_layer", "xph", "goldh", "eta" },
   dungeon = { "bossesx", "runtime", "runxp", "lootval" },
-  raid = { "bossesx", "runtime", "wipes", "repair" },
+  raid = { "bossesx", "runtime", "wipes", "rdeaths" },
   -- (1.4.48) HKs and deaths are on the card's big line, so not here too
   bg = { "bgrepgame", "bghonor", "bgrep", "bgtime" },
   -- (1.4.17) open world at level 60: no XP to chase, so honor, rep, gold and bosses instead
   world60 = { "act_layer", "honor60", "goldrep", "goldday" },
+  -- (1.6.0) farm mode, wherever you are
+  farm = { "farmtime", "farmgph", "farmgold", "farmruns" },
 }
 
 -- action buttons: same size as the stat tiles, a coloured edge and an icon; left-click does it
@@ -477,6 +524,7 @@ for _, d in ipairs(T.ACTIONS) do d.action = true T.byKey[d.key] = d end
 function T:List()
   local mode = ns.Pulse and ns.Pulse:Mode() or "world"
   if mode == "world" and ns.Pulse.AtMax and ns.Pulse.AtMax() then mode = "world60" end
+  if ns.Farm and ns.Farm.On() and mode ~= "bg" and mode ~= "raid" then mode = "farm" end
   return self.MODE_TILES[mode] or self.MODE_TILES.world
 end
 
@@ -704,7 +752,7 @@ function T:Init()
   C_Timer.NewTicker(1, function()
     tick = tick + 1
     local m = ns.Pulse and ns.Pulse.Mode and ns.Pulse:Mode()
-    if m ~= "dungeon" and m ~= "raid" and tick % 2 == 1 then return end
+    if m ~= "dungeon" and m ~= "raid" and not (ns.Farm and ns.Farm.On()) and tick % 2 == 1 then return end
     T:Update()
     if tick % 2 == 0 and ns.Overlays.UpdateMinibarExtras then ns.Overlays:UpdateMinibarExtras() end
   end)

@@ -91,8 +91,6 @@ function O:UpdateMinibar()
   local m = self.minibar
   if not m then return end
   if not ns.db.settings.minibar or not ns.db.code then m:Hide() return end
-  -- (1.5.9) raid mode: the slim raid bar stands in for the whole window
-  if ns.RaidMode and ns.RaidMode.Slim() then m:Hide() return end
   m:Show()
   local online = ns:SortedPeople(function(p, pid) return pid ~= ns.pid and ns:IsOnline(p) end)
   -- (1.4.55) in a battleground nobody's status can be heard, so no faces: they could be wrong
@@ -212,14 +210,23 @@ function O:PulseMenu(anchor)
   for _, k in ipairs({ "world", "dungeon", "raid", "bg" }) do
     opt("Always " .. ns.Pulse.MODES[k]:lower(), S.pulseMode == k, function() S.pulseMode = k ns:Fire("PULSE_MODE") end)
   end
+  -- (1.6.0) farm mode
+  head("FARM")
+  if ns.Farm and ns.Farm.On() then
+    local fs = ns.Farm.Cur()
+    items[#items + 1] = { text = "   " .. (fs.paused and "Carry on farming" or "Pause the farm"), color = C.text2, func = function() ns.Farm:TogglePause() end }
+    items[#items + 1] = { text = "   Stop farming", color = C.red, func = function() ns.Farm:Stop() end }
+  else
+    items[#items + 1] = { text = "   Start farming here", color = C.green, func = function() ns.Farm:Start() end }
+  end
   -- (1.5.9) raid mode
   head("RAID MODE")
   local rmS = ns.RaidMode and ns.RaidMode.Setting() or "auto"
-  opt("Slim and quiet in raids", rmS == "auto", function() ns.RaidMode:SetMode("auto") end)
-  opt("Always slim and quiet", rmS == "on", function() ns.RaidMode:SetMode("on") end)
+  opt("Quiet in raids, chat folded", rmS == "auto", function() ns.RaidMode:SetMode("auto") end)
+  opt("Always quiet, chat folded", rmS == "on", function() ns.RaidMode:SetMode("on") end)
   opt("Off", rmS == "off", function() ns.RaidMode:SetMode("off") end)
   if ns.RaidMode and ns.RaidMode.peek and ns.RaidMode.On() then
-    items[#items + 1] = { text = "   Fold back to the raid bar", color = C.text2, func = function() ns.RaidMode:Peek(false) end }
+    items[#items + 1] = { text = "   Fold the gang chat", color = C.text2, func = function() ns.RaidMode:Peek(false) end }
   end
   head("WATCHING")
   items[#items + 1] = { text = "   Choose who to watch…", color = C.text2, func = function() ns.Watch:Menu(anchor) end }
@@ -320,6 +327,9 @@ function O:UpdateGroup()
     local docked = E:Reanchor(last)
     if docked then last = E.frame end
   end
+  -- (1.5.9) raid mode: the gang chat folded to one line under the cards
+  local RMl = ns.RaidMode and ns.RaidMode.Line and ns.RaidMode:Line(last, tilesOn)
+  if RMl then last = RMl end
   -- (1.4.74) Loot rolls grow out of the bottom of Pulse while something is rolled for
   local LR = ns.LootRolls
   if LR and LR.Dock then

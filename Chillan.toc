@@ -37,6 +37,7 @@ BossNpcs.lua
 BossPortraits.lua
 Bosses.lua
 Extras.lua
+Farm.lua
 Pulse.lua
 BGObjectives.lua
 Ideas.lua

@@ -1,0 +1,351 @@
+-- Chillan? – (1.6.0) farm mode: /chill farm (or the ··· menu) starts a farm session until you stop
+-- it. The tiles and the card turn into farm info: time, gold per hour, gold farmed (cash looted, items
+-- at vendor or auction price, quest gold), mobs and items, the best item. In a dungeon the boss faces
+-- stay and every reset is the next run; in the open world it's just the zone. The instance resets are
+-- counted all the time (5 per hour, 30 per day). Stopping posts one line to the gang and keeps the
+-- session for the history (per zone and per day). Ideas from KiwiFarm; our own code.
+local ADDON, ns = ...
+
+local F = {}
+ns.Farm = F
+
+F.HOUR_CAP, F.DAY_CAP = 5, 30
+
+local function db()
+  ns.db.farm = ns.db.farm or {}
+  local d = ns.db.farm
+  d.hist = d.hist or {}
+  return d
+end
+F.DB = db
+local function now() return ns.Now() end
+local function zoneName()
+  local ok, z = pcall(GetRealZoneText)
+  return (ok and type(z) == "string" and z ~= "") and z or "Somewhere"
+end
+local function inInstance()
+  local ok, inI, kind = pcall(IsInInstance)
+  return ok and inI and (kind == "party" or kind == "raid") or false
+end
+local function myMoney()
+  local ok, m = pcall(GetMoney)
+  return (ok and type(m) == "number" and not ns.isSecret(m)) and m or nil
+end
+
+function F.Cur() return ns.db and ns.db.farm and ns.db.farm.cur or nil end
+function F.On() return F.Cur() ~= nil end
+
+-- seconds farmed: pauses don't count
+function F.Secs(s)
+  s = s or F.Cur()
+  if not s then return 0 end
+  local t = (s.stopAt or now()) - (s.start or now()) - (s.pauseSum or 0)
+  if s.paused then t = t - ((s.stopAt or now()) - s.paused) end
+  return math.max(0, t)
+end
+function F.Gold(s)
+  s = s or F.Cur()
+  if not s then return 0 end
+  return (s.cash or 0) + (s.items or 0) + (s.quests or 0)
+end
+-- copper per hour, once there's a minute to go on
+function F.PerHour(s)
+  s = s or F.Cur()
+  local secs = F.Secs(s)
+  if secs < 60 then return nil end
+  return math.floor(F.Gold(s) / secs * 3600)
+end
+
+---------------------------------------------------------------------------
+-- start, pause, stop
+---------------------------------------------------------------------------
+function F:Start()
+  if F.On() then return F.Cur() end
+  local d = db()
+  local s = { start = now(), pauseSum = 0, zone = zoneName(), day = date("%Y-%m-%d"),
+    cash = 0, items = 0, quests = 0, mobs = 0, itemsN = 0, loot = {}, runs = 0, runSecs = 0 }
+  if inInstance() then
+    local r = ns.Extras and ns.Extras.CurrentRun and ns.Extras:CurrentRun()
+    s.inst = (r and r.name) or s.zone
+    s.zone = s.inst
+  end
+  d.cur = s
+  F.money = myMoney()
+  ns.Print("Farm mode on: " .. s.zone .. ". /chill farm again (or Stop on the card) ends it.")
+  F:Changed()
+  return s
+end
+
+function F:TogglePause()
+  local s = F.Cur()
+  if not s then return end
+  if s.paused then
+    s.pauseSum = (s.pauseSum or 0) + (now() - s.paused)
+    s.paused = nil
+  else
+    s.paused = now()
+  end
+  F:Changed()
+end
+
+-- what the gang sees: "farmed Zul'Farrak · 1h 12m · 4 runs · 84g · 71g/h"
+function F.Summary(s)
+  return {
+    zone = s.zone, inst = s.inst, secs = math.floor(F.Secs(s)), gold = F.Gold(s), gph = F.PerHour(s) or 0,
+    cash = s.cash or 0, items = s.items or 0, quests = s.quests or 0, mobs = s.mobs or 0, itemsN = s.itemsN or 0,
+    runs = s.runs or 0, runSecs = s.runSecs or 0, best = s.best, t = s.start, day = s.day,
+  }
+end
+
+function F:Stop(quiet)
+  local s = F.Cur()
+  if not s then return end
+  if s.paused then s.pauseSum = (s.pauseSum or 0) + (now() - s.paused) s.paused = nil end
+  local d = db()
+  d.cur = nil
+  local sum = F.Summary(s)
+  -- a minute or more is worth keeping
+  if sum.secs >= 60 then
+    ns.PushCapped(d.hist, sum, 300)
+    if not quiet and ns.Tracker and ns.Tracker.Event and sum.gold > 0 then
+      pcall(ns.Tracker.Event, ns.Tracker, "FARM", sum.zone, tostring(sum.secs), tostring(sum.gold),
+        sum.runs .. "|" .. sum.gph .. "|" .. (sum.inst and "1" or "0"))
+    end
+  end
+  if not quiet then
+    ns.Print("Farm session ended: " .. sum.zone .. " · " .. ns.Duration(sum.secs) .. " · " .. F.GoldShort(sum.gold)
+      .. (sum.gph > 0 and (" · " .. F.GoldShort(sum.gph) .. "/h") or ""))
+  end
+  F:Changed()
+  return sum
+end
+
+function F:Toggle()
+  if F.On() then F:Stop() else F:Start() end
+end
+
+function F:Changed()
+  ns:Fire("PULSE")
+  ns:Fire("FARM")
+  if ns.Tiles and ns.Tiles.Layout then pcall(ns.Tiles.Layout, ns.Tiles) end
+  if ns.NowCard and ns.NowCard.Update then pcall(ns.NowCard.Update, ns.NowCard) end
+end
+
+-- "84g 82s" / "71g"
+function F.GoldShort(c)
+  c = math.floor(tonumber(c) or 0)
+  local g, s = math.floor(c / 10000), math.floor((c % 10000) / 100)
+  if g >= 100 then return g .. "g" end
+  if g > 0 then return g .. "g" .. (s > 0 and (" " .. s .. "s") or "") end
+  if s > 0 then return s .. "s" end
+  return (c % 100) .. "c"
+end
+
+---------------------------------------------------------------------------
+-- what a session counts
+---------------------------------------------------------------------------
+ns:On("PLAYER_MONEY", function()
+  local m = myMoney()
+  if not m then return end
+  local before = F.money
+  F.money = m
+  local s = F.Cur()
+  if not s or s.paused or not before then return end
+  local delta = m - before
+  if delta <= 0 then return end
+  local src = ns.Pulse and ns.Pulse.GoldSource and ns.Pulse.GoldSource(delta) or "other in"
+  if src == "loot" then s.cash = (s.cash or 0) + delta
+  elseif src == "quest" then s.quests = (s.quests or 0) + delta
+  else return end
+  ns:Fire("PULSE")
+end)
+ns:On("PLAYER_LOGIN", function() F.money = myMoney() end)
+
+local lootPats
+local function buildLoot()
+  lootPats = {}
+  for _, fmt in ipairs({ LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d.", LOOT_ITEM_PUSHED_SELF_MULTIPLE or "You receive item: %sx%d.",
+      LOOT_ITEM_SELF or "You receive loot: %s.", LOOT_ITEM_PUSHED_SELF or "You receive item: %s." }) do
+    local f = fmt:gsub("%%s", "@S@"):gsub("%%d", "@D@")
+    f = f:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+    f = f:gsub("@S@", "(.+)"):gsub("@D@", "(%%d+)")
+    lootPats[#lootPats + 1] = "^" .. f .. "$"
+  end
+end
+function F.ParseLoot(msg)
+  if type(msg) ~= "string" or ns.isSecret(msg) then return nil end
+  if not lootPats then buildLoot() end
+  for _, p in ipairs(lootPats) do
+    local link, n = msg:match(p)
+    if link then return link, tonumber(n) or 1 end
+  end
+end
+ns:On("CHAT_MSG_LOOT", function(msg)
+  local s = F.Cur()
+  if not s or s.paused then return end
+  local link, n = F.ParseLoot(msg)
+  if not link then return end
+  local P = ns.Pulse
+  local v = (P and P.ItemValue and P.ItemValue(link, n, true)) or 0
+  s.items = (s.items or 0) + v
+  s.itemsN = (s.itemsN or 0) + n
+  s.loot = s.loot or {}
+  s.loot[link] = (s.loot[link] or 0) + n
+  local each = n > 0 and v / n or v
+  if not s.best or each > (s.best.v or 0) then s.best = { link = link, v = math.floor(each) } end
+  ns:Fire("PULSE")
+end)
+-- a kill by you or your group
+ns:On("PARTY_KILL", function()
+  local s = F.Cur()
+  if not s or s.paused then return end
+  s.mobs = (s.mobs or 0) + 1
+end)
+-- a dungeon run done during the session (a reset ends one): the runs and their average time
+ns:Listen("RUN_CARD", function(sum)
+  local s = F.Cur()
+  if not s or type(sum) ~= "table" or sum.raid then return end
+  s.runs = (s.runs or 0) + 1
+  s.runSecs = (s.runSecs or 0) + (tonumber(sum.dur) or 0)
+  if not s.inst then s.inst = sum.name end
+end)
+
+---------------------------------------------------------------------------
+-- instance resets: every fresh copy you enter counts (5 an hour, 30 a day), farming or not
+---------------------------------------------------------------------------
+function F.NoteInstance(name)
+  local d = db()
+  d.entries = d.entries or {}
+  local t = time()
+  local last = d.entries[#d.entries]
+  if last and last.n == name and t - last.t < 10 then return end
+  d.entries[#d.entries + 1] = { t = t, n = name }
+  -- a day is all that matters
+  while d.entries[1] and t - d.entries[1].t > 86400 do table.remove(d.entries, 1) end
+  ns:Fire("PULSE")
+end
+-- { hour = n, day = n, nextFree = secs or nil }
+function F.Lockouts()
+  local d = ns.db and ns.db.farm
+  local list = d and d.entries or {}
+  local t = time()
+  local hour, day, oldest = 0, 0, nil
+  for _, e in ipairs(list) do
+    local age = t - e.t
+    if age < 86400 then day = day + 1 end
+    if age < 3600 then
+      hour = hour + 1
+      if not oldest or e.t < oldest then oldest = e.t end
+    end
+  end
+  local nextFree = (hour >= F.HOUR_CAP and oldest) and (oldest + 3600 - t) or nil
+  return { hour = hour, day = day, nextFree = nextFree, oldest = oldest and (oldest + 3600 - t) or nil }
+end
+C_Timer.After(0, function()
+  if ns.Extras and ns.Extras.StartRun then
+    hooksecurefunc(ns.Extras, "StartRun", function(name, raid, keep)
+      if keep then return end
+      pcall(F.NoteInstance, name)
+    end)
+  end
+end)
+
+---------------------------------------------------------------------------
+-- history: per zone and per day
+---------------------------------------------------------------------------
+-- { zone = { n, secs, gold, bestGph } } sorted by gold per hour
+function F.ByZone()
+  local by, list = {}, {}
+  for _, h in ipairs(ns.db.farm and ns.db.farm.hist or {}) do
+    local z = h.zone or "?"
+    local e = by[z]
+    if not e then e = { zone = z, n = 0, secs = 0, gold = 0, bestGph = 0, inst = h.inst } by[z] = e list[#list + 1] = e end
+    e.n, e.secs, e.gold = e.n + 1, e.secs + (h.secs or 0), e.gold + (h.gold or 0)
+    if (h.gph or 0) > e.bestGph then e.bestGph = h.gph end
+  end
+  for _, e in ipairs(list) do e.gph = e.secs > 0 and math.floor(e.gold / e.secs * 3600) or 0 end
+  table.sort(list, function(a, b) return a.gph > b.gph end)
+  return list
+end
+-- the gold farmed on a day ("2026-12-11"), finished sessions plus the one running
+function F.Day(day)
+  day = day or date("%Y-%m-%d")
+  local gold, secs, n = 0, 0, 0
+  for _, h in ipairs(ns.db.farm and ns.db.farm.hist or {}) do
+    if h.day == day then gold, secs, n = gold + (h.gold or 0), secs + (h.secs or 0), n + 1 end
+  end
+  local s = F.Cur()
+  if s and s.day == day then gold, secs = gold + F.Gold(s), secs + F.Secs(s) end
+  return gold, secs, n
+end
+function F.ZoneBefore(zone)
+  for _, e in ipairs(F.ByZone()) do if e.zone == zone then return e end end
+end
+
+---------------------------------------------------------------------------
+-- tooltips (the tiles)
+---------------------------------------------------------------------------
+function F.Tooltip(owner)
+  local s = F.Cur()
+  GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+  GameTooltip:AddLine("Gold farmed this session", 1, 1, 1)
+  if not s then GameTooltip:Show() return end
+  local G = F.GoldShort
+  GameTooltip:AddDoubleLine("Cash looted", G(s.cash), 0.75, 0.78, 0.82, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Items (vendor / AH)", G(s.items), 0.75, 0.78, 0.82, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Quests", G(s.quests), 0.75, 0.78, 0.82, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Mobs · items", ns.Num(s.mobs or 0) .. " · " .. ns.Num(s.itemsN or 0), 0.75, 0.78, 0.82, 1, 1, 1)
+  -- the items worth most
+  local list = {}
+  for link, n in pairs(s.loot or {}) do
+    local v = (ns.Pulse and ns.Pulse.ItemValue and ns.Pulse.ItemValue(link, n, true)) or 0
+    list[#list + 1] = { link = link, n = n, v = v }
+  end
+  table.sort(list, function(a, b) return a.v > b.v end)
+  if #list > 0 then
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Worth most", 0.6, 0.63, 0.66)
+    for i = 1, math.min(8, #list) do
+      local x = list[i]
+      GameTooltip:AddDoubleLine(x.link .. (x.n > 1 and (" x" .. x.n) or ""), G(x.v), 1, 1, 1, 1, 1, 1)
+    end
+  end
+  GameTooltip:Show()
+end
+function F.LockTooltip(owner)
+  local L = F.Lockouts()
+  GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+  GameTooltip:AddLine("Instance resets", 1, 1, 1)
+  GameTooltip:AddDoubleLine("This hour", L.hour .. " / " .. F.HOUR_CAP, 0.75, 0.78, 0.82, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Today (24 h)", L.day .. " / " .. F.DAY_CAP, 0.75, 0.78, 0.82, 1, 1, 1)
+  if L.oldest then
+    GameTooltip:AddDoubleLine(L.hour >= F.HOUR_CAP and "Next free in" or "Oldest frees in", ns.RaidMode.mmss(L.oldest), 0.75, 0.78, 0.82, 1, 1, 1)
+  end
+  GameTooltip:AddLine("Every fresh copy of a dungeon you enter counts.", 0.52, 0.55, 0.57, true)
+  GameTooltip:Show()
+end
+
+-- "Resets 3 / 5 this hour · next free 18:40 · 9 / 30 today" (coloured near the cap)
+function F.LockLine()
+  local L = F.Lockouts()
+  local C = ns.C
+  local col = L.hour >= F.HOUR_CAP and C.red or (L.hour >= F.HOUR_CAP - 1 and C.amber or C.text)
+  local line = ns.Colorize(L.hour .. " / " .. F.HOUR_CAP, col) .. ns.Colorize(" this hour", C.muted)
+  if L.oldest then
+    line = line .. ns.Colorize(L.hour >= F.HOUR_CAP and " · next free in " or " · oldest frees in ", C.muted) .. ns.RaidMode.mmss(L.oldest)
+  end
+  line = line .. ns.Colorize(" · ", C.muted) .. L.day .. " / " .. F.DAY_CAP .. ns.Colorize(" today", C.muted)
+  return line
+end
+
+-- (the feed) "farmed Zul'Farrak · 1h 12m · 4 runs · 84g · 71g/h"
+function ns.FarmText(it)
+  local secs, gold = tonumber(it.b) or 0, tonumber(it.c) or 0
+  local runs, gph = tostring(it.d or ""):match("^(%d+)|(%d+)")
+  runs, gph = tonumber(runs) or 0, tonumber(gph) or 0
+  local bits = { "farmed " .. tostring(it.a or "?"), ns.Duration(secs) }
+  if runs > 0 then bits[#bits + 1] = ns.Plural(runs, "run") end
+  bits[#bits + 1] = F.GoldShort(gold)
+  if gph > 0 then bits[#bits + 1] = F.GoldShort(gph) .. "/h" end
+  return table.concat(bits, " · ")
+end

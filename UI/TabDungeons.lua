@@ -233,6 +233,41 @@ ns:RegisterTab("dungeons", "Dungeons", "Map", function(tab)
     local level = ns.S(UnitLevel, "player") or 60
     note:SetText("sorted for level " .. level)
     local y = 0
+    -- (1.6.0) your farming: the best spots by gold per hour, and the last days
+    local F = ns.Farm
+    local zones = (F and q == "") and F.ByZone() or {}
+    if #zones > 0 then
+      local h = heads:Get()
+      h:ClearAllPoints()
+      h:SetPoint("TOPLEFT", 0, -y)
+      h:SetText("YOUR FARMING" .. ns.Colorize("  " .. #zones, C.dim))
+      y = y + 20
+      local G = F.GoldShort
+      for i = 1, math.min(6, #zones) do
+        local z = zones[i]
+        local l = heads:Get()
+        l:ClearAllPoints()
+        l:SetPoint("TOPLEFT", 0, -y)
+        l:SetText(ns.Colorize(z.zone, C.text) .. ns.Colorize("   " .. ns.Plural(z.n, "session") .. " · " .. ns.Duration(z.secs)
+          .. " · " .. G(z.gold) .. " · ", C.muted) .. ns.Colorize(G(z.gph) .. "/h", C.green)
+          .. ns.Colorize(" avg · best " .. G(z.bestGph) .. "/h", C.muted))
+        y = y + 18
+      end
+      local days = {}
+      for back = 0, 6 do
+        local key = date("%Y-%m-%d", time() - back * 86400)
+        local g = F.Day(key)
+        if g > 0 then days[#days + 1] = date("%a", time() - back * 86400) .. " " .. G(g) end
+      end
+      if #days > 0 then
+        local l = heads:Get()
+        l:ClearAllPoints()
+        l:SetPoint("TOPLEFT", 0, -y)
+        l:SetText(ns.Colorize("Last 7 days   ", C.muted) .. ns.Colorize(table.concat(days, "  ·  "), C.text))
+        y = y + 18
+      end
+      y = y + 12
+    end
     for _, g in ipairs(DJ.Grouped(level, nil, function(d) return matches(d, q) end)) do
       local h = heads:Get()
       h:ClearAllPoints()

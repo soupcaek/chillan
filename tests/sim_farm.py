@@ -1,0 +1,78 @@
+# 1.6.0: farm mode – a session with gold, loot, mobs, pause and stop; resets counted; history; the feed line
+exec(open("sim_v09.py").read().split("# reaksjon-linje")[0])
+L, G, ns = A
+fails = []
+def check(label, ok):
+    print(("ok  " if ok else "FAIL") + " " + label)
+    if not ok: fails.append(label)
+L.execute('IsShiftKeyDown = IsShiftKeyDown or function() return false end')
+L.execute('IsInInstance = function() return false, "none" end GetRealZoneText = function() return "Felwood" end')
+G.FIRE("PLAYER_ENTERING_WORLD", False, True); run(4)
+F = 'ADDON_NS.Farm'
+L.execute('MOCK_ME.money = 100000 FIRE("PLAYER_MONEY")')
+L.execute('SlashCmdList["CHILLAN"]("farm")'); run(2)
+check("/chill farm starts a session", L.eval(F + '.On()') is True)
+check("the tiles turn into farm tiles", list(L.eval('ADDON_NS.Tiles:List()').values()) == ["farmtime", "farmgph", "farmgold", "farmruns"])
+L.execute('ADDON_NS.NowCard:Update()')
+hd = L.eval('ADDON_NS.NowCard.frame.head:GetText()')
+check("the card is the farm card (%s)" % hd, hd and hd.startswith("FARM · FELWOOD"))
+check("pause and stop on the card", L.eval('ADDON_NS.NowCard.frame.fstop:IsShown() and ADDON_NS.NowCard.frame.fpause:IsShown()'))
+# looted cash
+L.execute('FIRE("CHAT_MSG_MONEY", "You loot 1 Gold 20 Silver") MOCK_ME.money = MOCK_ME.money + 12000 FIRE("PLAYER_MONEY")')
+check("cash looted counts (%s)" % L.eval(F + '.Cur().cash'), L.eval(F + '.Cur().cash') == 12000)
+# a quest
+L.execute('FIRE("QUEST_TURNED_IN", 1, 100, 5000) MOCK_ME.money = MOCK_ME.money + 5000 FIRE("PLAYER_MONEY")')
+check("quest gold counts", L.eval(F + '.Cur().quests') == 5000)
+# items
+L.execute('GetItemInfo = function(id) return "Felcloth", nil, 2, nil, nil, nil, nil, nil, nil, nil, 700 end C_Item = C_Item or {} C_Item.GetItemInfo = GetItemInfo')
+L.execute('FIRE("CHAT_MSG_LOOT", "You receive loot: |cff1eff00|Hitem:14256::::::::60:::::|h[Felcloth]|h|rx2.")')
+s = L.eval(F + '.Cur()')
+check("items looted count with their value (%s x%s)" % (s['items'], s.itemsN), s.itemsN == 2 and s['items'] >= 1400)
+check("best item kept", s.best is not None and "Felcloth" in s.best.link)
+L.execute('FIRE("PARTY_KILL", "x", "Creature-0-1-1-1-7105-1") FIRE("PARTY_KILL", "x", "Creature-0-1-1-1-7105-2")')
+check("mobs killed", L.eval(F + '.Cur().mobs') == 2)
+# time and pause
+L.execute('NOW = NOW + 600'); t1 = L.eval(F + '.Secs()')
+L.execute(F + ':TogglePause() NOW = NOW + 300')
+check("pause stops the clock", abs(L.eval(F + '.Secs()') - t1) < 1)
+L.execute('FIRE("CHAT_MSG_MONEY", "x") MOCK_ME.money = MOCK_ME.money + 99999 FIRE("PLAYER_MONEY")')
+check("nothing counts while paused", L.eval(F + '.Cur().cash') == 12000)
+L.execute(F + ':TogglePause() NOW = NOW + 600')
+gph = L.eval(F + '.PerHour()')
+check("gold per hour (%s)" % gph, gph and gph > 0)
+v, sub = L.eval('ADDON_NS.Tiles.byKey.farmruns.get()')
+check("open world: mobs on the fourth tile (%s %s)" % (v, sub), v == "2" and sub == "mobs")
+# resets
+L.execute('ADDON_NS.db.farm.entries = {}')
+L.execute('for i = 1, 3 do ADDON_NS.Extras.StartRun("Zul\'Farrak " .. i, false) end'); run(1)
+lk = L.eval(F + '.Lockouts()')
+check("resets counted: 3 this hour (%s)" % lk.hour, lk.hour == 3 and lk.day == 3)
+L.execute('for i = 4, 5 do ADDON_NS.Extras.StartRun("Zul\'Farrak " .. i, false) end')
+lk = L.eval(F + '.Lockouts()')
+check("5/5: the next free one has a countdown", lk.hour == 5 and lk.nextFree and lk.nextFree > 3000)
+ll = L.eval(F + '.LockLine()')
+check("lock line says it (%s)" % ll, "this hour" in ll and "today" in ll)
+# stop: history and the feed
+L.execute(F + ':Stop()'); run(1)
+check("stop ends the session", not L.eval(F + '.On()'))
+h = L.eval('ADDON_NS.db.farm.hist[#ADDON_NS.db.farm.hist]')
+check("the session is in the history", h and h.zone == "Felwood" and h.gold > 0)
+ev = L.eval('(function() for i = #ADDON_NS.db.feed, 1, -1 do local x = ADDON_NS.db.feed[i] if x.kind == "FARM" then return ADDON_NS.FarmText(x) end end end)()')
+print("  feed:", ev)
+check("one line to the gang feed", ev and ev.startswith("farmed Felwood") and "/h" in ev)
+z = L.eval(F + '.ZoneBefore("Felwood")')
+check("history by zone", z and z.n == 1)
+check("tiles back to normal", list(L.eval('ADDON_NS.Tiles:List()').values())[0] != "farmtime")
+# a dungeon farm: runs counted from run cards
+L.execute('IsInInstance = function() return true, "party" end GetRealZoneText = function() return "Zul\'Farrak" end')
+L.execute(F + ':Start()')
+L.execute('ADDON_NS:Fire("RUN_CARD", { name = "Zul\'Farrak", dur = 1020, bosses = 8, total = 8 })')
+L.execute('ADDON_NS:Fire("RUN_CARD", { name = "Zul\'Farrak", dur = 1080, bosses = 8, total = 8 })')
+v, sub = L.eval('ADDON_NS.Tiles.byKey.farmruns.get()')
+check("dungeon: runs and the average (%s %s)" % (v, sub), v == "2" and "avg 17m" in sub)
+L.execute(F + ':Stop(true)')
+check("dungeons tab picker builds with history", L.eval('pcall(function() ADDON_NS.Window:Toggle("dungeons") end)') is not False)
+errs = list(G.ERRORS.values()) if hasattr(G, "ERRORS") else []
+check("no errors " + str(errs[:3]), not errs)
+print("FAILS:", fails) if fails else print("OK farm")
+assert not fails

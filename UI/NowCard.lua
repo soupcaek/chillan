@@ -182,6 +182,25 @@ function N:Create()
   end)
   f.pull:SetScript("OnLeave", function() GameTooltip:Hide() end)
   f.pull:Hide()
+  -- (1.6.0) farm mode: pause and stop chips in the card's strip
+  local function chip(label, color, tip, fn)
+    local b = CreateFrame("Button", nil, f)
+    b:SetSize(40, 16)
+    b.bg = UI.Track(b:CreateTexture(nil, "BACKGROUND"))
+    b.bg:SetAllPoints()
+    b.bg:SetColorTexture(hex(color))
+    b.bg:SetAlpha(0.12)
+    b.t = UI.Text(b, 10, "semi", color)
+    b.t:SetPoint("CENTER")
+    b.t:SetText(label)
+    b:SetScript("OnClick", fn)
+    b:SetScript("OnEnter", function(self) self.bg:SetAlpha(0.25) GameTooltip:SetOwner(self, "ANCHOR_LEFT") GameTooltip:AddLine(tip, 1, 1, 1) GameTooltip:Show() end)
+    b:SetScript("OnLeave", function(self) self.bg:SetAlpha(0.12) GameTooltip:Hide() end)
+    b:Hide()
+    return b
+  end
+  f.fstop = chip("Stop", C.red, "End the farm session (it goes to the history and the gang feed)", function() ns.Farm:Stop() end)
+  f.fpause = chip("Pause", C.text2 or C.text, "Pause or carry on (the clock stops)", function() ns.Farm:TogglePause() end)
   -- (1.4.76) loot so far: hover for who got what
   f.lootHit = CreateFrame("Frame", nil, f)
   f.lootHit:EnableMouse(true)
@@ -502,6 +521,19 @@ local function place(f, rows, track)
     f.pull:Show()
   else
     f.pull:Hide()
+  end
+  -- (1.6.0) farm: pause and stop
+  f.fstop:ClearAllPoints() f.fpause:ClearAllPoints()
+  if f.farmBtns then
+    local s = ns.Farm.Cur()
+    f.fpause.t:SetText(s and s.paused and "Go on" or "Pause")
+    if headRight then f.fstop:SetPoint("RIGHT", headRight, "LEFT", -6, 0)
+    else f.fstop:SetPoint("RIGHT", f, "TOPRIGHT", -PAD, -(8 + 1 + f.card.stripH / 2 - 1)) end
+    f.fpause:SetPoint("RIGHT", f.fstop, "LEFT", -4, 0)
+    f.fstop:Show() f.fpause:Show()
+    headRight = f.fpause
+  else
+    f.fstop:Hide() f.fpause:Hide()
   end
   if headRight then f.head:SetPoint("RIGHT", headRight, "LEFT", -6, 0) end
   f:SetHeight(-y + 8)
@@ -842,6 +874,8 @@ function N:Update()
 
   elseif mode == "dungeon" or mode == "raid" then
     local r, pr = P:Run()
+    -- (1.5.9) raid mode v2: a raid gets the dungeon card (faces + next boss); its own rows only when raid mode is off
+    local dgLike = mode == "dungeon" or (ns.RaidMode and ns.RaidMode.On())
     if r then
       local n, total, list = ns.Bosses:Count(r.name, r.killed)
       track = {}
@@ -866,7 +900,7 @@ function N:Update()
           f.baronText = "Baron " .. string.format("%d:%02d", math.floor(left / 60), left % 60)
         end
       end
-      if mode == "dungeon" then
+      if dgLike then
         rows = N:DungeonRows(f, r, pr, rows)
         -- (1.4.84) the portraits stand in for the bar
         if f.doorData or f.portData then track = nil end
@@ -877,7 +911,7 @@ function N:Update()
       else
         rows[#rows + 1] = n > 0 and ns.Colorize("All bosses down", C.green) or dim("No boss yet")
       end
-      if mode == "dungeon" then
+      if dgLike then
         -- (pace and deaths are on the two lines above)
       else
         local gang = ns.Extras.GangInGroup and ns.Extras.GangInGroup() or {}
@@ -891,14 +925,14 @@ function N:Update()
         end
       end
       -- deaths and wipes: the funny bit (a dungeon has them on its second line)
-      if mode ~= "dungeon" then
+      if not dgLike then
         local most, mostN = nil, 0
         for name, k in pairs(r.deathsBy or {}) do if k > mostN then most, mostN = name, k end end
         rows[#rows + 1] = dim("Deaths  ") .. (r.deaths or 0) .. ((most and mostN > 1) and dim("  · most: ") .. most .. " " .. mostN or "")
           .. dim("   ·   wipes ") .. (r.wipes or 0)
       end
     end
-    if mode == "dungeon" then
+    if dgLike then
       -- (1.4.76) the loot line is built in N:DungeonRows
     else
       -- your own raid prep
@@ -922,7 +956,7 @@ function N:Update()
     local dura = ns.Durability and ns.Durability()
     if dura and dura < 50 then warn[#warn + 1] = ns.Colorize(math.floor(dura) .. " % durability", dura < 20 and C.red or C.amber) end
     if #warn > 0 then rows[#rows + 1] = table.concat(warn, dim("   ·   ")) end
-    if mode == "dungeon" then
+    if dgLike then
       f.showBtn = true
       f.lastBoss = r and r.lastBoss or nil
     end
@@ -963,6 +997,13 @@ function N:Update()
     end
     if dg then rows[#rows + 1] = ns.Colorize("Revenge: " .. dg.name .. " is here", C.green) .. dim("  killed the gang " .. dg.n .. "×") end
   end
+  -- (1.6.0) farm mode: the card turns into the farm card (a dungeon keeps its boss faces on top)
+  f.farmBtns = nil
+  if not self.moment and ns.Farm and ns.Farm.On() and mode ~= "bg" and mode ~= "raid" then
+    local clear
+    rows, clear = N:FarmRows(f, rows, mode)
+    if clear then track = nil end
+  end
   -- (1.4.66) every card has a title in its strip
   if (f.head:GetText() or "") == "" then
     local r = P.Run and select(1, P:Run())
@@ -980,6 +1021,52 @@ function N:Update()
     self.lastH = math.floor(f:GetHeight())
     if ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
   end
+end
+
+-- (1.6.0) the farm card's rows; returns rows and whether the open-world card's own bits go away
+function N:FarmRows(f, rows, mode)
+  local F = ns.Farm
+  local s = F.Cur()
+  local G = F.GoldShort
+  local clear = false
+  if mode ~= "dungeon" then
+    rows = {}
+    clear = true
+    f.big:SetText("") f.bigSub:SetText("") f.right:SetText("")
+    f.meter.pct = nil
+    f.portData, f.nextData, f.chipData, f.doorData = nil, nil, nil, nil
+    f.lootRow, f.gatherRow, f.lootDrops = nil, nil, nil
+    f.head:SetText(("Farm · " .. tostring(s.zone or "")):upper())
+  else
+    local r = ns.Extras and ns.Extras.CurrentRun and ns.Extras:CurrentRun()
+    local nm = (r and r.name) or s.zone or ""
+    local secs = r and (ns.Now() - ns.Extras.RunFrom(r)) or nil
+    f.head:SetText((nm .. " · run " .. ((s.runs or 0) + 1)):upper())
+    if secs then f.baronText = f.baronText or ns.RaidMode.mmss(secs) end
+  end
+  if s.paused then f.head:SetText(f.head:GetText() .. " · PAUSED") f.head:SetTextColor(hex(C.amber)) end
+  f.rowsRight = f.rowsRight or {}
+  local function line(left, right)
+    rows[#rows + 1] = left
+    f.rowsRight[#rows] = right or ""
+  end
+  local L = F.Lockouts()
+  if mode == "dungeon" or L.hour > 0 then line(dim("Resets  ") .. F.LockLine()) end
+  line(dim("Cash looted"), G(s.cash))
+  line(dim("Items (vendor / AH)"), G(s.items))
+  if (s.quests or 0) > 0 then line(dim("Quests"), G(s.quests)) end
+  line(dim("Mobs · items"), ns.Num(s.mobs or 0) .. " · " .. ns.Num(s.itemsN or 0))
+  if s.best and s.best.link then line(dim("Best item  ") .. s.best.link, G(s.best.v)) end
+  if mode ~= "dungeon" then
+    local before = F.ZoneBefore(s.zone)
+    local today = F.Day()
+    local bits = {}
+    if before then bits[#bits + 1] = dim("Here before  ") .. ns.Plural(before.n, "session") .. dim(" · ") .. G(before.gph) .. dim("/h") end
+    if today > 0 then bits[#bits + 1] = dim("today ") .. G(today) end
+    if #bits > 0 then line(table.concat(bits, dim("  ·  "))) end
+  end
+  f.farmBtns = true
+  return rows, clear
 end
 
 function N:Tooltip(owner)
