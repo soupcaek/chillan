@@ -900,9 +900,7 @@ function N:Update()
       if (s.bosses or 0) > 0 then bits[#bits + 1] = ns.Plural(s.bosses, "boss", "bosses") end
       if gold and gold ~= 0 then bits[#bits + 1] = ns.Colorize(goldText(gold), gold > 0 and C.text2 or C.red) end
       -- (1.4.66) the session's honor, rep and gold are in the boxes above; only what they don't show
-      local extra = {}
-      if (s.bosses or 0) > 0 then extra[#extra + 1] = ns.Plural(s.bosses, "boss", "bosses") .. " this session" end
-      if #extra > 0 then rows[#rows + 1] = dim(table.concat(extra, " · ")) end
+      -- (1.6.0) no 'bosses this session' line under the rep bar
     else
     local rested = ns.Pct(d.rested or 0, d.xpMax)
     rows[#rows + 1] = dim("This session: ") .. s.quests .. " quests · " .. s.mobs .. " mobs"
