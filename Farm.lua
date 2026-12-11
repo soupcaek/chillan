@@ -2,14 +2,15 @@
 -- it. The tiles and the card turn into farm info: time, gold per hour, gold farmed (cash looted, items
 -- at vendor or auction price, quest gold), mobs and items, the best item. In a dungeon the boss faces
 -- stay and every reset is the next run; in the open world it's just the zone. The instance resets are
--- counted all the time (5 per hour, 30 per day). Stopping posts one line to the gang and keeps the
+-- counted all the time (5 per hour; Forever has no daily cap). Stopping posts one line to the gang and keeps the
 -- session for the history (per zone and per day). Ideas from KiwiFarm; our own code.
 local ADDON, ns = ...
 
 local F = {}
 ns.Farm = F
 
-F.HOUR_CAP, F.DAY_CAP = 5, 30
+-- WoW Forever: 5 fresh instances an hour (hotfix 20 Nov 2026), no daily cap
+F.HOUR_CAP = 5
 
 local function db()
   ns.db.farm = ns.db.farm or {}
@@ -132,14 +133,7 @@ function F:Changed()
 end
 
 -- "84g 82s" / "71g"
-function F.GoldShort(c)
-  c = math.floor(tonumber(c) or 0)
-  local g, s = math.floor(c / 10000), math.floor((c % 10000) / 100)
-  if g >= 100 then return g .. "g" end
-  if g > 0 then return g .. "g" .. (s > 0 and (" " .. s .. "s") or "") end
-  if s > 0 then return s .. "s" end
-  return (c % 100) .. "c"
-end
+function F.GoldShort(c) return ns.Coins(c, true) end
 
 ---------------------------------------------------------------------------
 -- what a session counts
@@ -211,7 +205,7 @@ ns:Listen("RUN_CARD", function(sum)
 end)
 
 ---------------------------------------------------------------------------
--- instance resets: every fresh copy you enter counts (5 an hour, 30 a day), farming or not
+-- instance resets: every fresh copy you enter counts (5 an hour), farming or not
 ---------------------------------------------------------------------------
 function F.NoteInstance(name)
   local d = db()
@@ -317,11 +311,11 @@ function F.LockTooltip(owner)
   GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
   GameTooltip:AddLine("Instance resets", 1, 1, 1)
   GameTooltip:AddDoubleLine("This hour", L.hour .. " / " .. F.HOUR_CAP, 0.75, 0.78, 0.82, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Today (24 h)", L.day .. " / " .. F.DAY_CAP, 0.75, 0.78, 0.82, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Last 24 hours", tostring(L.day), 0.75, 0.78, 0.82, 1, 1, 1)
   if L.oldest then
     GameTooltip:AddDoubleLine(L.hour >= F.HOUR_CAP and "Next free in" or "Oldest frees in", ns.RaidMode.mmss(L.oldest), 0.75, 0.78, 0.82, 1, 1, 1)
   end
-  GameTooltip:AddLine("Every fresh copy of a dungeon you enter counts.", 0.52, 0.55, 0.57, true)
+  GameTooltip:AddLine("Every fresh copy of a dungeon you enter counts. Forever allows 5 an hour.", 0.52, 0.55, 0.57, true)
   GameTooltip:Show()
 end
 
@@ -334,7 +328,6 @@ function F.LockLine()
   if L.oldest then
     line = line .. ns.Colorize(L.hour >= F.HOUR_CAP and " · next free in " or " · oldest frees in ", C.muted) .. ns.RaidMode.mmss(L.oldest)
   end
-  line = line .. ns.Colorize(" · ", C.muted) .. L.day .. " / " .. F.DAY_CAP .. ns.Colorize(" today", C.muted)
   return line
 end
 

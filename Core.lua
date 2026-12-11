@@ -481,6 +481,23 @@ function ns.Money(copper)
   return string.format("%ds", s)
 end
 
+-- (1.6.0) money in coin colours: gold amber, silver grey, copper brown ("84g 82s"); short drops the
+-- copper once there's gold and the silver from 100g
+ns.COIN = { g = "E6C35C", s = "C7C9D1", c = "D08A52" }
+function ns.Coins(copper, short)
+  copper = math.floor(tonumber(copper) or 0)
+  local neg = copper < 0
+  copper = math.abs(copper)
+  local g, s, c = math.floor(copper / 10000), math.floor((copper % 10000) / 100), copper % 100
+  local function part(n, k) return "|cff" .. ns.COIN[k] .. ns.Num(n) .. k .. "|r" end
+  local out = {}
+  if g > 0 then out[#out + 1] = part(g, "g") end
+  if s > 0 and not (short and g >= 100) then out[#out + 1] = part(s, "s") end
+  if c > 0 and (g == 0 or not short) and not (short and g > 0) then out[#out + 1] = part(c, "c") end
+  if #out == 0 then out[1] = part(0, "c") end
+  return (neg and "-" or "") .. table.concat(out, " ")
+end
+
 function ns.Clock(t)
   return date("%H:%M", t or ns.Now())
 end

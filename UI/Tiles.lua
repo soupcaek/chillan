@@ -23,10 +23,8 @@ end
 
 local function goldText(copper)
   if not copper then return "–" end
-  local g = math.floor(copper / 10000)
-  local s = math.floor((copper % 10000) / 100)
-  if g > 0 then return ns.Num(g) .. "g " .. s .. "s" end
-  return s .. "s " .. (copper % 100) .. "c"
+  -- (1.6.0) coin colours
+  return ns.Coins(copper, true)
 end
 
 local function minDurability()
@@ -318,14 +316,10 @@ for _, d in ipairs({
     if not s then return "–", "farmed" end
     return ns.Farm.GoldShort(ns.Farm.Gold(s)), "farmed"
   end, hover = function(self) ns.Farm.Tooltip(self) end },
-  { key = "farmruns", name = "Runs (dungeon) or mobs (open world)", get = function()
-    local s = ns.Farm and ns.Farm.Cur()
-    if not s then return "–", "runs" end
-    if s.inst then
-      local avg = (s.runs or 0) > 0 and math.floor(s.runSecs / s.runs) or nil
-      return tostring(s.runs or 0), avg and ("runs · avg " .. math.floor(avg / 60) .. "m") or "runs"
-    end
-    return ns.Num(s.mobs or 0), "mobs"
+  { key = "farmresets", name = "Instance resets this hour", get = function()
+    local L = ns.Farm.Lockouts()
+    local col = L.hour >= ns.Farm.HOUR_CAP and C.red or (L.hour == ns.Farm.HOUR_CAP - 1 and C.amber or nil)
+    return L.hour .. " / " .. ns.Farm.HOUR_CAP, "resets this hour", col
   end, hover = function(self) ns.Farm.LockTooltip(self) end },
   { key = "repair", name = "Repair so far", get = function()
     local cost = T.RepairCost()
@@ -489,7 +483,7 @@ T.MODE_TILES = {
   -- (1.4.17) open world at level 60: no XP to chase, so honor, rep, gold and bosses instead
   world60 = { "act_layer", "honor60", "goldrep", "goldday" },
   -- (1.6.0) farm mode, wherever you are
-  farm = { "farmtime", "farmgph", "farmgold", "farmruns" },
+  farm = { "farmtime", "farmgph", "farmgold", "farmresets" },
 }
 
 -- action buttons: same size as the stat tiles, a coloured edge and an icon; left-click does it

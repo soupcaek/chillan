@@ -175,7 +175,7 @@ function O:UpdateMinibar()
   m.status:ClearAllPoints()
   m.status:SetPoint("LEFT", m.statusX, 0)
   w = w + m.status:GetWidth() + 2
-  w = w + 52   -- pin and ⋯
+  w = w + 52 + 50   -- pin, ⋯ and (1.6.0) the FARM switch
   if not m.more then O:CreatePulseButtons(m) end
   m.naturalW = w
   if ns.Tiles and ns.Tiles.holder then ns.Tiles:Layout() else self:FitMinibar() end
@@ -194,7 +194,43 @@ function O:CreatePulseButtons(m)
   local more = UI.IconButton(m, 22, "More", "Filters, mode, layout and settings", function(b) O:PulseMenu(b) end)
   UI.Track(more.icon):SetVertexColor(hex(C.muted))
   m.more = more
+  -- (1.6.0) the FARM switch: one click into farm mode and out again
+  local fb = CreateFrame("Button", nil, m)
+  fb:SetSize(40, 18)
+  fb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  fb.bg = UI.Track(fb:CreateTexture(nil, "BACKGROUND"))
+  fb.bg:SetAllPoints()
+  fb.t = UI.Text(fb, 10, "bold", C.muted)
+  fb.t:SetPoint("CENTER")
+  fb:SetScript("OnClick", function(_, btn)
+    if btn == "RightButton" and ns.Farm.On() then ns.Farm:TogglePause() else ns.Farm:Toggle() end
+    O:UpdateFarmButton()
+  end)
+  fb:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine(ns.Farm.On() and "Farm mode is on" or "Farm mode", 1, 1, 1)
+    GameTooltip:AddLine("Click: " .. (ns.Farm.On() and "stop farming (the session goes to the history)" or "start farming here: gold/h, resets and the session in the tiles"), 0.75, 0.78, 0.82, true)
+    if ns.Farm.On() then GameTooltip:AddLine("Right-click: pause / carry on", 0.52, 0.55, 0.57) end
+    GameTooltip:Show()
+  end)
+  fb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  m.farmBtn = fb
+  O:UpdateFarmButton()
 end
+
+function O:UpdateFarmButton()
+  local fb = self.minibar and self.minibar.farmBtn
+  if not fb then return end
+  local on = ns.Farm and ns.Farm.On()
+  local s = on and ns.Farm.Cur()
+  local col = on and (s.paused and C.amber or C.green) or C.muted
+  fb.t:SetText(on and (s.paused and "PAUSED" or "FARM") or "Farm")
+  UI.Track(fb.t):SetTextColor(hex(col))
+  fb.bg:SetColorTexture(hex(col))
+  fb.bg:SetAlpha(on and 0.16 or 0.06)
+  fb:SetWidth(math.max(36, (fb.t:GetStringWidth() or 28) + 12))
+end
+ns:Listen("FARM", function() O:UpdateFarmButton() end)
 
 function O:PulseMenu(anchor)
   local S = ns.db.settings
@@ -266,6 +302,11 @@ function O:FitMinibar()
     m.more:SetPoint("RIGHT", -4, 0)
     m.pin:ClearAllPoints()
     m.pin:SetPoint("RIGHT", m.more, "LEFT", -2, 0)
+    if m.farmBtn then
+      m.farmBtn:ClearAllPoints()
+      m.farmBtn:SetPoint("RIGHT", m.pin, "LEFT", -4, 0)
+      O:UpdateFarmButton()
+    end
   end
   self:UpdateMinibarExtras()
   self:UpdateGroup()

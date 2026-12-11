@@ -23,9 +23,8 @@ local function goldText(copper)
   if not copper then return "–" end
   local neg = copper < 0
   copper = math.abs(copper)
-  local g, s = math.floor(copper / 10000), math.floor((copper % 10000) / 100)
-  local t = g > 0 and (ns.Num(g) .. "g " .. s .. "s") or (s .. "s " .. (copper % 100) .. "c")
-  return (neg and "−" or "") .. t
+  -- (1.6.0) coin colours
+  return (neg and "−" or "") .. ns.Coins(copper, true)
 end
 
 local function freeBags()
@@ -522,6 +521,46 @@ local function place(f, rows, track)
   else
     f.pull:Hide()
   end
+  -- (1.6.0) farm: three small coin tiles at the bottom (cash, items, quests)
+  if f.farmTiles then
+    if not f.ftiles then
+      f.ftiles = {}
+      for i = 1, 3 do
+        local t = CreateFrame("Frame", nil, f)
+        t:SetHeight(36)
+        t.bg = UI.Track(t:CreateTexture(nil, "BACKGROUND"))
+        t.bg:SetAllPoints()
+        t.bg:SetColorTexture(hex("181722"))
+        t.v = UI.Text(t, 13, "bold", C.text)
+        t.v:SetPoint("TOPLEFT", 8, -5)
+        t.dot = t:CreateTexture(nil, "ARTWORK")
+        t.dot:SetSize(6, 6)
+        t.dot:SetPoint("BOTTOMLEFT", 8, 7)
+        t.l = UI.Text(t, 9, nil, C.muted)
+        t.l:SetPoint("LEFT", t.dot, "RIGHT", 4, 0)
+        t:EnableMouse(true)
+        t:SetScript("OnEnter", function(self) ns.Farm.Tooltip(self) end)
+        t:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        f.ftiles[i] = t
+      end
+    end
+    local w = f:GetWidth() - 2 * PAD
+    local tw = math.floor((w - 2 * 6) / 3)
+    y = y - 4
+    for i, t in ipairs(f.ftiles) do
+      local d = f.farmTiles[i]
+      t:ClearAllPoints()
+      t:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + (i - 1) * (tw + 6), y)
+      t:SetWidth(tw)
+      t.v:SetText(ns.Coins(d[2], true))
+      t.dot:SetColorTexture(hex(d[3]))
+      t.l:SetText(d[1])
+      t:Show()
+    end
+    y = y - 36 - 4
+  elseif f.ftiles then
+    for _, t in ipairs(f.ftiles) do t:Hide() end
+  end
   -- (1.6.0) farm: pause and stop
   f.fstop:ClearAllPoints() f.fpause:ClearAllPoints()
   if f.farmBtns then
@@ -998,7 +1037,7 @@ function N:Update()
     if dg then rows[#rows + 1] = ns.Colorize("Revenge: " .. dg.name .. " is here", C.green) .. dim("  killed the gang " .. dg.n .. "×") end
   end
   -- (1.6.0) farm mode: the card turns into the farm card (a dungeon keeps its boss faces on top)
-  f.farmBtns = nil
+  f.farmBtns, f.farmTiles = nil, nil
   if not self.moment and ns.Farm and ns.Farm.On() and mode ~= "bg" and mode ~= "raid" then
     local clear
     rows, clear = N:FarmRows(f, rows, mode)
@@ -1023,50 +1062,32 @@ function N:Update()
   end
 end
 
--- (1.6.0) the farm card's rows; returns rows and whether the open-world card's own bits go away
+-- (1.6.0) the farm card: in a dungeon the boss faces and the rares, then three small coin tiles (cash,
+-- items, quests); in the open world just the tiles. Returns rows and whether the card's own bits go.
 function N:FarmRows(f, rows, mode)
   local F = ns.Farm
   local s = F.Cur()
-  local G = F.GoldShort
-  local clear = false
+  f.big:SetText("") f.bigSub:SetText("") f.right:SetText("")
+  f.meter.pct = nil
+  f.nextData, f.chipData, f.doorData = nil, nil, nil
+  f.lootRow, f.gatherRow, f.lootDrops, f.lootExtra = nil, nil, nil, nil
+  f.rowsRight = nil
   if mode ~= "dungeon" then
-    rows = {}
-    clear = true
-    f.big:SetText("") f.bigSub:SetText("") f.right:SetText("")
-    f.meter.pct = nil
-    f.portData, f.nextData, f.chipData, f.doorData = nil, nil, nil, nil
-    f.lootRow, f.gatherRow, f.lootDrops = nil, nil, nil
+    f.portData = nil
     f.head:SetText(("Farm · " .. tostring(s.zone or "")):upper())
   else
     local r = ns.Extras and ns.Extras.CurrentRun and ns.Extras:CurrentRun()
-    local nm = (r and r.name) or s.zone or ""
+    local nm = (r and r.name and r.name ~= "" and r.name) or s.zone or ""
     local secs = r and (ns.Now() - ns.Extras.RunFrom(r)) or nil
-    f.head:SetText((nm .. " · run " .. ((s.runs or 0) + 1)):upper())
-    if secs then f.baronText = f.baronText or ns.RaidMode.mmss(secs) end
+    local head = nm .. " · run " .. ((s.runs or 0) + 1)
+    if (s.runs or 0) > 0 then head = head .. " · avg " .. math.floor(s.runSecs / s.runs / 60) .. "m" end
+    f.head:SetText(head:upper())
+    if secs then f.baronText = ns.RaidMode.mmss(secs) end
   end
   if s.paused then f.head:SetText(f.head:GetText() .. " · PAUSED") f.head:SetTextColor(hex(C.amber)) end
-  f.rowsRight = f.rowsRight or {}
-  local function line(left, right)
-    rows[#rows + 1] = left
-    f.rowsRight[#rows] = right or ""
-  end
-  local L = F.Lockouts()
-  if mode == "dungeon" or L.hour > 0 then line(dim("Resets  ") .. F.LockLine()) end
-  line(dim("Cash looted"), G(s.cash))
-  line(dim("Items (vendor / AH)"), G(s.items))
-  if (s.quests or 0) > 0 then line(dim("Quests"), G(s.quests)) end
-  line(dim("Mobs · items"), ns.Num(s.mobs or 0) .. " · " .. ns.Num(s.itemsN or 0))
-  if s.best and s.best.link then line(dim("Best item  ") .. s.best.link, G(s.best.v)) end
-  if mode ~= "dungeon" then
-    local before = F.ZoneBefore(s.zone)
-    local today = F.Day()
-    local bits = {}
-    if before then bits[#bits + 1] = dim("Here before  ") .. ns.Plural(before.n, "session") .. dim(" · ") .. G(before.gph) .. dim("/h") end
-    if today > 0 then bits[#bits + 1] = dim("today ") .. G(today) end
-    if #bits > 0 then line(table.concat(bits, dim("  ·  "))) end
-  end
+  f.farmTiles = { { "Cash", s.cash or 0, "E6C35C" }, { "Items", s.items or 0, "8FB8E8" }, { "Quests", s.quests or 0, "7FD58B" } }
   f.farmBtns = true
-  return rows, clear
+  return {}, true
 end
 
 function N:Tooltip(owner)
