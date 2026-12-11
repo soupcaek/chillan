@@ -2,6 +2,9 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.2", date = "11.12", items = {
+    "Reset button next to FARM in the bar: one click outside resets your dungeons (a second click to confirm in a group, and the group is told in party chat). Greyed inside a dungeon or when you're not the leader",
+    "The rep / XP card has a + / - like the Watching box: at 60 pick which reputation it shows, or hide the card (... > Show the rep / XP card brings it back). Dungeon, raid and farm cards still show" } },
   { v = "1.6.1", date = "11.12", items = {
     "Instance resets counted like the game: a copy counts once, when you go in, and its hour runs from then. Going back into the same copy, a /reload or a login inside doesn't count; a reset doesn't give one back",
     "When the game says \"too many instances\", Chillan shows 5 / 5 too (and the count no longer drops two at once when the oldest frees)",
