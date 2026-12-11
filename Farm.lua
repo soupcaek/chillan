@@ -205,40 +205,56 @@ ns:Listen("RUN_CARD", function(sum)
 end)
 
 ---------------------------------------------------------------------------
--- instance resets: every fresh copy you enter counts (5 an hour), farming or not
+-- (1.6.1) instance lockouts, counted the way the game does (and Naowh's tracker, read for ideas):
+-- a copy counts once, when you go into it, and its hour runs from then. Going back into the same copy
+-- doesn't count again until it's reset (the reset message) or an hour has passed. A /reload or login
+-- inside doesn't count. A reset doesn't give an hour back.
 ---------------------------------------------------------------------------
-function F.NoteInstance(name)
-  local d = db()
-  d.entries = d.entries or {}
+local HOUR = 3600
+local function prune(d)
   local t = time()
-  local last = d.entries[#d.entries]
-  if last and last.n == name and t - last.t < 10 and not last.r then return end
-  d.entries[#d.entries + 1] = { t = t, n = name }
-  -- a day is all that matters
+  d.entries = d.entries or {}
   while d.entries[1] and t - d.entries[1].t > 86400 do table.remove(d.entries, 1) end
-  ns:Fire("PULSE")
+  d.live = d.live or {}
+  for k, v in pairs(d.live) do if type(v) ~= "table" or t - (v.at or 0) >= HOUR then d.live[k] = nil end end
 end
--- (1.6.1) the hour of a copy runs from its reset, not from when you went in (as the game counts it, and
--- as KiwiFarm does): a reset restarts the clock of every copy used in the last hour that wasn't reset yet
+-- a copy entered at `at` (now by default); returns true when it counted
+function F.NoteEntry(name, at)
+  if not name or name == "" then return false end
+  local d = db()
+  prune(d)
+  local t = at or time()
+  local copy = d.live[name]
+  if copy and t - copy.at < HOUR then return false end
+  d.live[name] = { at = t }
+  d.entries[#d.entries + 1] = { t = t, n = name }
+  table.sort(d.entries, function(x, y) return x.t < y.t end)
+  ns:Fire("PULSE")
+  return true
+end
+F.NoteInstance = F.NoteEntry
+-- a reset: the next time in is a new copy (the hour already used stays used)
 function F.NoteReset(name)
   local d = db()
-  local t = time()
-  for _, e in ipairs(d.entries or {}) do
-    if not e.r and t - e.t < 3600 then e.t, e.r = t, true end
-  end
-  ns:Fire("PULSE")
+  d.live = d.live or {}
+  d.live[name] = nil
+end
+-- a copy we didn't see change (someone else reset it): found out when a boss you killed is up again
+function F.NoteMissedCopy(name, at)
+  F.NoteReset(name)
+  F.NoteEntry(name, at)
 end
 -- "You have entered too many instances recently.": the game says 5, so it's 5 (a copy we missed is
 -- added with the clock of the oldest one)
 function F.NoteCapHit()
   local d = db()
-  d.entries = d.entries or {}
+  prune(d)
   local L = F.Lockouts()
   if L.hour >= F.HOUR_CAP then return end
   local t = time()
   local oldest = t
-  for _, e in ipairs(d.entries) do if t - e.t < 3600 and e.t < oldest then oldest = e.t end end
-  for _ = 1, F.HOUR_CAP - L.hour do table.insert(d.entries, 1, { t = oldest, n = "?", r = true, guess = true }) end
+  for _, e in ipairs(d.entries) do if t - e.t < HOUR and e.t < oldest then oldest = e.t end end
+  for _ = 1, F.HOUR_CAP - L.hour do table.insert(d.entries, 1, { t = oldest, n = "?", guess = true }) end
   ns:Fire("PULSE")
 end
 local resetPat, capTexts
@@ -260,6 +276,14 @@ end)
 ns:On("UI_ERROR_MESSAGE", function(_, msg)
   if type(msg) == "string" and not ns.isSecret(msg) and msg:find("too many instances") then F.NoteCapHit() end
 end)
+-- going in: a dungeon or raid, not a /reload or login inside
+ns:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
+  if isLogin or isReload then return end
+  local ok, inI, kind = pcall(IsInInstance)
+  if not (ok and inI and (kind == "party" or kind == "raid")) then return end
+  local okN, name = pcall(GetInstanceInfo)
+  if okN and type(name) == "string" and not ns.isSecret(name) then F.NoteEntry(name) end
+end)
 -- { hour = n, day = n, nextFree = secs or nil }
 function F.Lockouts()
   local d = ns.db and ns.db.farm
@@ -269,29 +293,37 @@ function F.Lockouts()
   for _, e in ipairs(list) do
     local age = t - e.t
     if age < 86400 then day = day + 1 end
-    if age < 3600 then
+    if age < HOUR then
       hour = hour + 1
       if not oldest or e.t < oldest then oldest = e.t end
     end
   end
-  local nextFree = (hour >= F.HOUR_CAP and oldest) and (oldest + 3600 - t) or nil
-  return { hour = hour, day = day, nextFree = nextFree, oldest = oldest and (oldest + 3600 - t) or nil }
+  local nextFree = (hour >= F.HOUR_CAP and oldest) and (oldest + HOUR - t) or nil
+  return { hour = hour, day = day, nextFree = nextFree, oldest = oldest and (oldest + HOUR - t) or nil }
 end
-C_Timer.After(0, function()
-  if ns.Extras and ns.Extras.StartRun then
-    hooksecurefunc(ns.Extras, "StartRun", function(name, raid, keep)
-      if keep then return end
-      -- back into the same copy (the last run here ended a short while ago for another reason than a
-      -- reset, e.g. a long corpse run): not a new instance
-      local last = ns.db.runs and ns.db.runs[#ns.db.runs]
-      if last and last.name == name and last.endWhy ~= "reset" and (ns.Now() - (last.endAt or 0)) < 1800 then
-        local ra = ns.db.resetAt and ns.db.resetAt[name]
-        if not (ra and ra >= (last.endAt or 0) - 5) then return end
-      end
-      pcall(F.NoteInstance, name)
-    end)
+-- (1.6.1) once: the list 1.6.0 kept (some copies twice, some clocks moved) is rebuilt from the runs you
+-- did in the last hour (each run is a copy you went into, at its start)
+ns:On("PLAYER_LOGIN", function() C_Timer.After(1, function()
+  if not ns.db then return end
+  local d = db()
+  if d.lockV == 2 then return end
+  d.lockV = 2
+  local t = time()
+  local fresh = {}
+  for _, e in ipairs(d.entries or {}) do if t - e.t >= HOUR then fresh[#fresh + 1] = e end end
+  local seen = {}
+  local function add(r)
+    if type(r) ~= "table" or not r.start or seen[r] then return end
+    seen[r] = true
+    if t - r.start < HOUR then fresh[#fresh + 1] = { t = r.start, n = r.name } end
   end
-end)
+  for _, r in ipairs(ns.db.runs or {}) do add(r) end
+  add(ns.db.curRun)
+  table.sort(fresh, function(x, y) return x.t < y.t end)
+  d.entries = fresh
+  d.live = {}
+  for _, e in ipairs(fresh) do if t - e.t < HOUR then d.live[e.n] = { at = e.t } end end
+end) end)
 
 ---------------------------------------------------------------------------
 -- history: per zone and per day

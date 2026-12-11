@@ -530,6 +530,8 @@ function X:BossDown(name, secs, how, fightDeaths)
     finishRun()
     X.StartRun(old.name, old.raid)
     run.start = out
+    -- (1.6.1) that was a copy we didn't see change: it counts toward the hour (from when you went back in)
+    if ns.Farm and ns.Farm.NoteMissedCopy then pcall(ns.Farm.NoteMissedCopy, old.name, math.floor(out)) end
     for b, v in pairs(moved) do
       run.killed[b] = v[1]
       run.killAt = run.killAt or {}
