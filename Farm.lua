@@ -212,12 +212,54 @@ function F.NoteInstance(name)
   d.entries = d.entries or {}
   local t = time()
   local last = d.entries[#d.entries]
-  if last and last.n == name and t - last.t < 10 then return end
+  if last and last.n == name and t - last.t < 10 and not last.r then return end
   d.entries[#d.entries + 1] = { t = t, n = name }
   -- a day is all that matters
   while d.entries[1] and t - d.entries[1].t > 86400 do table.remove(d.entries, 1) end
   ns:Fire("PULSE")
 end
+-- (1.6.1) the hour of a copy runs from its reset, not from when you went in (as the game counts it, and
+-- as KiwiFarm does): a reset restarts the clock of every copy used in the last hour that wasn't reset yet
+function F.NoteReset(name)
+  local d = db()
+  local t = time()
+  for _, e in ipairs(d.entries or {}) do
+    if not e.r and t - e.t < 3600 then e.t, e.r = t, true end
+  end
+  ns:Fire("PULSE")
+end
+-- "You have entered too many instances recently.": the game says 5, so it's 5 (a copy we missed is
+-- added with the clock of the oldest one)
+function F.NoteCapHit()
+  local d = db()
+  d.entries = d.entries or {}
+  local L = F.Lockouts()
+  if L.hour >= F.HOUR_CAP then return end
+  local t = time()
+  local oldest = t
+  for _, e in ipairs(d.entries) do if t - e.t < 3600 and e.t < oldest then oldest = e.t end end
+  for _ = 1, F.HOUR_CAP - L.hour do table.insert(d.entries, 1, { t = oldest, n = "?", r = true, guess = true }) end
+  ns:Fire("PULSE")
+end
+local resetPat, capTexts
+ns:On("CHAT_MSG_SYSTEM", function(msg)
+  if type(msg) ~= "string" or ns.isSecret(msg) then return end
+  if not resetPat then
+    local fmt = INSTANCE_RESET_SUCCESS or "%s has been reset."
+    resetPat = "^" .. fmt:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
+    capTexts = { "You have entered too many instances recently." }
+    for _, k in ipairs({ "TRANSFER_ABORT_TOO_MANY_INSTANCES", "ERR_TOO_MANY_INSTANCES", "INSTANCE_UNAVAILABLE_TOO_MANY" }) do
+      if type(_G[k]) == "string" then capTexts[#capTexts + 1] = _G[k] end
+    end
+  end
+  local name = msg:match(resetPat)
+  if name then F.NoteReset(name) return end
+  for _, c in ipairs(capTexts) do if msg == c then F.NoteCapHit() return end end
+end)
+-- the same message can come as a red error line
+ns:On("UI_ERROR_MESSAGE", function(_, msg)
+  if type(msg) == "string" and not ns.isSecret(msg) and msg:find("too many instances") then F.NoteCapHit() end
+end)
 -- { hour = n, day = n, nextFree = secs or nil }
 function F.Lockouts()
   local d = ns.db and ns.db.farm
