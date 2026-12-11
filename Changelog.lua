@@ -2,6 +2,15 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.0", date = "11.12", items = {
+    "Farm mode: the FARM button in the bar (or /chill farm) starts a farm session. The tiles show farm time, gold per hour, gold farmed and resets; in a dungeon the card keeps the boss faces and rares and counts the runs and their average time. Cash, items and quests each get a small tile. Stop posts one line to the gang",
+    "Instance resets counted all the time: x / 5 this hour on a tile, the countdown to the next free one on hover (WoW Forever has no daily cap)",
+    "Your farming in the Dungeons tab: the best spots by gold per hour and the last 7 days",
+    "Raid mode v2: in a raid the window stays as in a dungeon (bosses, run time, wipes, deaths, boss faces). The gang chat folds to one line with the newest message; click it to read and write. Still no popups or sounds",
+    "Deaths tile: just the number, hover for who died most this run",
+    "Coin colours: the g, s and c of every amount in gold, silver and copper",
+    "Fixed: a reset after a /reload outside the dungeon carried on the old run; re-entering the same copy no longer counts as a new instance",
+    "Fixed: the feed's All / Events / Chat flashed for a few seconds after a reload; the 'bosses this session' line under the rep bar is gone" } },
   { v = "1.5.9", date = "10.12", items = {
     "Raid mode: in a raid the whole Chillan window folds to one slim bar (bosses down, run time, wipes and the boss faces). No cards, toasts, prompts or sounds while you raid; everything is still tracked and shared with the gang",
     "Click the raid bar for the full window; it folds back at the next pull. Switch it in the ··· menu or with /chill raid (auto, on, off)",
