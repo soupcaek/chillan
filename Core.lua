@@ -14,6 +14,8 @@ end
 ns.BUILT = "@project-version@"
 function ns.NeedsRestart()
   if ns.BUILT:find("@", 1, true) then return false end
+  -- (1.6.1) a dev build put over a release isn't a missed restart
+  if tostring(ns.VERSION or ""):find("-dev", 1, true) then return false end
   return ns.BUILT ~= ns.VERSION
 end
 -- (1.5.6) everything Chillan asks the server for that the server can throttle goes through here:

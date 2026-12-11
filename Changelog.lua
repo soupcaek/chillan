@@ -2,6 +2,11 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.1", date = "11.12", items = {
+    "Instance resets counted like the game: a copy counts once, when you go in, and its hour runs from then. Going back into the same copy, a /reload or a login inside doesn't count; a reset doesn't give one back",
+    "When the game says \"too many instances\", Chillan shows 5 / 5 too (and the count no longer drops two at once when the oldest frees)",
+    "The resets tooltip is just the numbers: this hour, the last 24 hours and when the next one frees",
+    "Fixed: the \"restart your game\" warning after every login when a test build was installed" } },
   { v = "1.6.0", date = "11.12", items = {
     "Farm mode: the FARM button in the bar (or /chill farm) starts a farm session. The tiles show farm time, gold per hour, gold farmed and resets; in a dungeon the card keeps the boss faces and rares and counts the runs and their average time. Cash, items and quests each get a small tile. Stop posts one line to the gang",
     "Instance resets counted all the time: x / 5 this hour on a tile, the countdown to the next free one on hover (WoW Forever has no daily cap)",
