@@ -2,6 +2,9 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.3", date = "12.12", items = {
+    "Farm mode keeps the gang feed quiet: no line per boss, rare or drop. Each run (each reset) is one line instead: bosses killed, gold looted that run and the run time",
+    "No recap prompt per farm run; the session line still goes out when you stop farming" } },
   { v = "1.6.2", date = "11.12", items = {
     "Reset button next to FARM in the bar: one click outside resets your dungeons (a second click to confirm in a group, and the group is told in party chat). Greyed inside a dungeon or when you're not the leader",
     "The rep / XP card has a + / - like the Watching box: at 60 pick which reputation it shows, or hide the card (... > Show the rep / XP card brings it back). Dungeon, raid and farm cards still show" } },
