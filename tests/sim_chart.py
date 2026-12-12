@@ -52,5 +52,38 @@ L.execute('CH.G.view = { 0, 1 }; CH.draw()')
 check("reset: whole range", L.eval('CH.G.xMin') == 0 and abs(L.eval('CH.G.xMax') - L.eval('CH.G.fullMax')) < 1)
 errs = list(A[1].ERRORS.values())
 check("no errors " + str(errs[:2]), not errs)
+# (1.6.8) Speed: hours per level, smoothed; the hover snaps to a level
+L.execute('ADDON_NS.db.chart.alts = false; ADDON_NS.db.chart.hidden = {}; ADDON_NS.db.chart.mode = 3; CH.G.view = { 0, 1 }; CH.draw()')
+check("speed view drawn (%s series)" % L.eval('#CH.G.series'), L.eval('#CH.G.series') == 2 and L.eval('CH.G.speed') == True)
+fast = L.eval('(function() for _, s in ipairs(CH.G.series) do if s.c.name == "Fast" then return s.sm[25] end end end)()')
+slow = L.eval('(function() for _, s in ipairs(CH.G.series) do if s.c.name == "Slow" then return s.raw[20] end end end)()')
+print("  fast lvl 25: %.2f h, slow lvl 20: %.2f h" % (fast, slow))
+check("hours per level: Fast 1.2 h, Slow 3.57 h", abs(fast - 1.2) < 0.01 and abs(slow - 25/7) < 0.01)
+check("levels along the bottom", (L.eval('CH.ticks[1]:GetText()') or "").startswith("lvl"))
+L.execute('''
+local P = CH.G.plot
+P.IsMouseOver = function() return true end
+P.GetLeft = function() return 0 end
+P.GetBottom = function() return 0 end
+P.GetEffectiveScale = function() return 1 end
+TIP = {}
+GameTooltip.AddLine = function(self, a) TIP[#TIP+1] = tostring(a) end
+GameTooltip.AddDoubleLine = function(self, a, b) TIP[#TIP+1] = tostring(a) .. "=" .. tostring(b) end
+function HOVER(x, y) GetCursorPosition = function() return x, y end TIP = {} P:GetScript("OnUpdate")(P) return table.concat(TIP, " | ") end
+''')
+G_ = 'CH.G'
+x15 = L.eval('(25.3 - CH.G.xMin) / (CH.G.xMax - CH.G.xMin) * CH.G.W')
+tip = L.eval('HOVER(%f, 5)' % x15)
+print("  speed hover:", tip)
+check("speed hover snaps to level 25 and ranks", "Level 25" in tip and "1.2 h" in tip and L.eval('CH.G.guide:IsShown()'))
+L.execute('ADDON_NS.db.chart.mode = 2; CH.G.view = { 0, 1 }; CH.draw()')
+# near Fast's level-30 dot, a bit off: snaps and ranks everyone to 30
+fx = L.eval('(function() for _, s in ipairs(CH.G.series) do if s.c.name == "Fast" then local h = s.pts[#s.pts] return (h.x - CH.G.xMin) / (CH.G.xMax - CH.G.xMin) * CH.G.W, (h.l - CH.G.lMin) / (CH.G.lMax - CH.G.lMin) * CH.G.H end end end)()')
+tip = L.eval('HOVER(%f, %f)' % (fx[0] + 2, fx[1] - 1))
+print("  played hover:", tip)
+check("played hover snaps to the level-30 dot", "Level 30 after 36 h" in tip)
+errs = list(A[1].ERRORS.values())
+check("no errors after speed " + str(errs[:2]), not errs)
+
 print("FAILS:", fails) if fails else print("OK chart")
 assert not fails

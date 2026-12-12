@@ -2,6 +2,9 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.8", date = "12.12", items = {
+    "Progress chart: a new Speed view shows how many hours each level took (time played, smoothed over 3 levels). Hover a level to see everyone ranked fastest first; a ring marks each person's slowest level",
+    "Hovering the chart snaps to the nearest level-up, so the flat line at 60 is easy to hit, and the popup ranks everyone's time to that level" } },
   { v = "1.6.7", date = "12.12", items = {
     "Instance resets: a copy's hour now runs from when you leave it, not when you went in. Chillan (and Naowh) said a slot was free a run's length too early; while you're inside, the copy can't free, and the tooltip says \"inside now\"",
     "Copies from before the update get their leave time from the run's length",

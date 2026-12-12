@@ -115,7 +115,8 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
   end
   local drawGraph
   local G = { series = {}, highlight = nil }
-  local seg = UI.Seg(graphPage, { { "By date", "When each level came" }, { "By time played", "Hours played at each level: everyone starts at 0, the steepest line levelled fastest" } },
+  local seg = UI.Seg(graphPage, { { "By date", "When each level came" }, { "By time played", "Hours played at each level: everyone starts at 0, the steepest line levelled fastest" },
+    { "Speed", "Hours each level took (time played, smoothed over 3 levels): lower is faster. A ring marks each person's slowest level" } },
     function() return cs().mode end, function(i) cs().mode = i G.view = { 0, 1 } drawGraph() end, 24)
   seg:SetPoint("TOPLEFT", 0, 0)
   local alts = UI.Check(graphPage, "Alts too", function() return cs().alts end, function(v) cs().alts = v drawGraph() end)
@@ -213,6 +214,11 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
   hoverDot:SetTexture(ns.TEX .. "Circle")
   hoverDot:SetSize(10, 10)
   hoverDot:Hide()
+  -- (1.6.8) the hover snaps to a level: a guide line down through it
+  local guide = plot:CreateTexture(nil, "OVERLAY", nil, 6)
+  guide:SetWidth(1)
+  guide:SetColorTexture(0.88, 0.69, 0.31, 0.55)
+  guide:Hide()
 
   -- players of the same class get lighter/darker shades so their lines can be told apart
   local function shade(r, g, b, k)
@@ -265,7 +271,9 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
     seg:Refresh() alts:Refresh()
     G.series, G.highlight = {}, nil
     hoverDot:Hide()
-    local played = cs().mode == 2
+    guide:Hide()
+    local speed = cs().mode == 3
+    local played = cs().mode >= 2
     local hidden = cs().hidden
     local people = ns:SortedPeople()
     table.sort(people, function(a, b) return ns:PersonMaxLevel(a) > ns:PersonMaxLevel(b) end)
@@ -332,6 +340,8 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       return
     end
     graphEmpty:Hide()
+    G.speed = speed
+    if speed then return G.DrawSpeed(shown) end
     local xMin, xMax = nil, nil
     for _, s in ipairs(shown) do
       s.nowL = math.max(s.pts[#s.pts].l, tonumber(s.c.level) or 0)
@@ -457,6 +467,7 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       -- a dot where the line ends (today's level)
       local d = getDot(si)
       d:ClearAllPoints()
+      d:SetSize(7, 7)
       d:SetPoint("CENTER", plot, "BOTTOMLEFT", X(s.endX), Y(s.nowL))
       d:SetShown(s.endX >= vMin and s.endX <= vMax)
       s.dot = d
@@ -465,6 +476,128 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
     paintHighlight()
   end
 
+  -- (1.6.8) Speed: hours each level took, from time played. A level-up from L to L+n spread over the
+  -- n levels; smoothed over 3 levels (a /played that jumped, an AFK level); a ring on the slowest.
+  function G.LevelHours(pts)
+    local raw = {}
+    for i = 1, #pts - 1 do
+      local a, b = pts[i], pts[i + 1]
+      local dl = math.floor(b.l) - math.floor(a.l)
+      if dl > 0 and b.x > a.x then
+        for L = math.floor(a.l), math.floor(b.l) - 1 do raw[L] = (b.x - a.x) / dl / 3600 end
+      end
+    end
+    local sm = {}
+    for L, _ in pairs(raw) do
+      local sum, n = 0, 0
+      for k = L - 1, L + 1 do if raw[k] then sum, n = sum + raw[k], n + 1 end end
+      sm[L] = sum / n
+    end
+    return raw, sm
+  end
+  function G.DrawSpeed(shown)
+    local lvMin, lvMax, hMax = nil, nil, 0
+    for _, s in ipairs(shown) do
+      s.raw, s.sm = G.LevelHours(s.pts)
+      local d = {}
+      for L, h in pairs(s.sm) do d[#d + 1] = { x = L, l = h } end
+      table.sort(d, function(a, b) return a.x < b.x end)
+      s.draw = d
+      s.nowL = math.max(s.pts[#s.pts].l, tonumber(s.c.level) or 0)
+      for _, h in ipairs(d) do
+        if not lvMin or h.x < lvMin then lvMin = h.x end
+        if not lvMax or h.x > lvMax then lvMax = h.x end
+      end
+    end
+    if not lvMin then
+      graphEmpty:SetText("Fills in as you level (with time played)")
+      graphEmpty:Show()
+      for i = 1, 7 do gridLines[i]:Hide() gridLabels[i]:Hide() end
+      xStart:SetText("") xEnd:SetText("")
+      G.series = {}
+      return
+    end
+    if lvMax - lvMin < 2 then lvMin = lvMax - 2 end
+    local span = lvMax - lvMin
+    G.view = G.view or { 0, 1 }
+    local vMin, vMax = lvMin + G.view[1] * span, lvMin + G.view[2] * span
+    zoomBtn:SetShown(G.view[1] > 0.0001 or G.view[2] < 0.9999)
+    for _, s in ipairs(shown) do
+      for _, h in ipairs(s.draw) do if h.x >= vMin - 1 and h.x <= vMax + 1 and h.l > hMax then hMax = h.l end end
+    end
+    local step = ns.MarketAxis and ns.MarketAxis.NiceStep(math.max(0.5, hMax), 5) or 2
+    if step <= 0 then step = 1 end
+    hMax = math.max(step, math.ceil(hMax / step) * step)
+    local W, H = plot:GetWidth(), plot:GetHeight()
+    if W <= 0 then W = 380 end
+    if H <= 0 then H = 280 end
+    G.xMin, G.xMax, G.lMin, G.lMax, G.W, G.H, G.played = vMin, vMax, 0, hMax, W, H, false
+    local gi = 0
+    for v = 0, hMax + 0.001, step do
+      gi = gi + 1
+      if gi <= 7 then
+        local y = v / hMax * H
+        gridLines[gi]:ClearAllPoints()
+        gridLines[gi]:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", 0, y)
+        gridLines[gi]:SetPoint("BOTTOMRIGHT", plot, "BOTTOMRIGHT", 0, y)
+        gridLines[gi]:Show()
+        gridLabels[gi]:ClearAllPoints()
+        gridLabels[gi]:SetPoint("RIGHT", plot, "BOTTOMLEFT", -8, y)
+        gridLabels[gi]:SetText((v == math.floor(v) and tostring(v) or string.format("%.1f", v)) .. " h")
+        gridLabels[gi]:Show()
+      end
+    end
+    for i = gi + 1, 7 do gridLines[i]:Hide() gridLabels[i]:Hide() end
+    xStart:SetText("") xEnd:SetText("")
+    local lstep = ns.MarketAxis and ns.MarketAxis.NiceStep(math.max(1, vMax - vMin), 7) or 5
+    lstep = math.max(1, math.floor(lstep))
+    local i = 0
+    for v = math.ceil(vMin / lstep) * lstep, vMax, lstep do
+      i = i + 1
+      if i > #xTicks then break end
+      local t = xTicks[i]
+      t:ClearAllPoints()
+      t:SetPoint("TOP", plot, "BOTTOMLEFT", (v - vMin) / (vMax - vMin) * W, -6)
+      t:SetText("lvl " .. v)
+      t:Show()
+    end
+    local function X(x) return (x - vMin) / (vMax - vMin) * W end
+    local function Y(h) return h / hMax * H end
+    for si, s in ipairs(shown) do
+      local n = 0
+      local pts = s.draw
+      for k = 1, #pts - 1 do
+        local a, b = pts[k], pts[k + 1]
+        -- a gap in the data (levels with no time played) isn't bridged
+        if b.x - a.x == 1 and not (b.x < vMin or a.x > vMax) then
+          n = n + 1
+          local ln = getLine(si, n)
+          ln:SetStartPoint("BOTTOMLEFT", plot, X(a.x), Y(a.l))
+          ln:SetEndPoint("BOTTOMLEFT", plot, X(b.x), Y(b.l))
+          ln:Show()
+        end
+      end
+      -- the ring on their slowest level
+      local slow, sh
+      for L, h in pairs(s.raw) do if not sh or h > sh then slow, sh = L, h end end
+      local d = getDot(si)
+      d:ClearAllPoints()
+      if slow and s.sm[slow] then
+        d:SetSize(9, 9)
+        d:SetPoint("CENTER", plot, "BOTTOMLEFT", X(slow), Y(s.sm[slow]))
+        d:SetShown(slow >= vMin and slow <= vMax)
+      else d:Hide() end
+      s.dot, s.slow = d, slow
+    end
+    G.series = shown
+    paintHighlight()
+  end
+  -- the time each shown series reached level L (its first point at or past it)
+  local function reachedAt(s, L)
+    for _, h in ipairs(s.pts) do if h.l >= L then return h.x end end
+  end
+
+  G.plot, G.guide = plot, guide
   tab.chart = { legend = legend, G = G, ticks = xTicks, draw = function() drawGraph() end, empty = graphEmpty }
 
   -- level of a series at x (straight line between dings, like the drawing)
@@ -530,41 +663,120 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
       end
     end
     if not self:IsMouseOver() or #G.series == 0 or not G.W then
-      if G.highlight then G.highlight = nil paintHighlight() hoverDot:Hide() GameTooltip:Hide() end
+      if G.highlight or guide:IsShown() then G.highlight = nil paintHighlight() hoverDot:Hide() guide:Hide() GameTooltip:Hide() end
       return
     end
     local scale = self:GetEffectiveScale()
     local cx, cy = GetCursorPosition()
     local mx = cx / scale - self:GetLeft()
     local my = cy / scale - self:GetBottom()
+    local function off()
+      if G.highlight then G.highlight = nil paintHighlight() end
+      hoverDot:Hide() guide:Hide() GameTooltip:Hide()
+    end
+    local function nameOf(s) return (ns:PersonAlias(s.p) or ns:PersonFirst(s.p)) end
+    local function rgbHex(s) return string.format("%02X%02X%02X", math.floor(s.r * 255), math.floor(s.g * 255), math.floor(s.b * 255)) end
+    local function X(x) return (x - G.xMin) / (G.xMax - G.xMin) * G.W end
+    local function Y(l) return (l - G.lMin) / (G.lMax - G.lMin) * G.H end
+    -- (1.6.8) Speed: snap to the nearest level; everyone at that level, fastest first
+    if G.speed then
+      local L = math.floor(G.xMin + (mx / G.W) * (G.xMax - G.xMin) + 0.5)
+      local best, bestD
+      local rows = {}
+      for si, s in ipairs(G.series) do
+        local h = s.sm and s.sm[L]
+        if h then
+          rows[#rows + 1] = { s = s, h = h }
+          local d = math.abs(Y(h) - my)
+          if not bestD or d < bestD then best, bestD = si, d end
+        end
+      end
+      if not best then off() return end
+      if best ~= G.highlight then G.highlight = best paintHighlight() end
+      local s = G.series[best]
+      guide:ClearAllPoints()
+      guide:SetPoint("TOP", self, "BOTTOMLEFT", X(L), G.H)
+      guide:SetPoint("BOTTOM", self, "BOTTOMLEFT", X(L), 0)
+      guide:Show()
+      hoverDot:ClearAllPoints()
+      hoverDot:SetPoint("CENTER", self, "BOTTOMLEFT", X(L), Y(s.sm[L]))
+      hoverDot:SetVertexColor(s.r, s.g, s.b, 1)
+      hoverDot:Show()
+      table.sort(rows, function(a, b) return a.h < b.h end)
+      GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+      GameTooltip:AddLine("Level " .. L .. " → " .. (L + 1), 1, 1, 1)
+      for k, r in ipairs(rows) do
+        local mine = r.s == s
+        GameTooltip:AddDoubleLine(ns.Colorize(k .. ". " .. nameOf(r.s), rgbHex(r.s)) .. (r.s.slow == L and "  |cff9CA4AD(slowest)|r" or ""),
+          string.format("%.1f h", r.h), 1, 1, 1, mine and 1 or 0.8, mine and 1 or 0.8, mine and 1 or 0.8)
+      end
+      GameTooltip:AddLine("smoothed over 3 levels", 0.52, 0.55, 0.57)
+      GameTooltip:Show()
+      return
+    end
+    -- (1.6.8) the nearest level-up dot (the flat line at 60 is easy to hit), else the line under the cursor
     local x = G.xMin + (mx / G.W) * (G.xMax - G.xMin)
-    local best, bestD, bestL
+    local best, bestD, bestL, bestX
     for si, s in ipairs(G.series) do
-      local l = levelAt(s, x)
-      if l then
-        local y = (l - G.lMin) / (G.lMax - G.lMin) * G.H
-        local d = math.abs(y - my)
-        if not bestD or d < bestD then best, bestD, bestL = si, d, l end
+      for _, h in ipairs(s.pts) do
+        if h.x >= G.xMin and h.x <= G.xMax then
+          local dx, dy = X(h.x) - mx, Y(h.l) - my
+          local d = math.sqrt(dx * dx + dy * dy)
+          if d <= 28 and (not bestD or d < bestD) then best, bestD, bestL, bestX = si, d, h.l, h.x end
+        end
       end
     end
-    if not best or bestD > 24 then
-      if G.highlight then G.highlight = nil paintHighlight() hoverDot:Hide() GameTooltip:Hide() end
-      return
+    local snapped = best ~= nil
+    if not snapped then
+      for si, s in ipairs(G.series) do
+        local l = levelAt(s, x)
+        if l then
+          local d = math.abs(Y(l) - my)
+          if not bestD or d < bestD then best, bestD, bestL, bestX = si, d, l, x end
+        end
+      end
+      if not best or bestD > 24 then off() return end
     end
     if best ~= G.highlight then G.highlight = best paintHighlight() end
     local s = G.series[best]
     hoverDot:ClearAllPoints()
-    hoverDot:SetPoint("CENTER", self, "BOTTOMLEFT", mx, (bestL - G.lMin) / (G.lMax - G.lMin) * G.H)
+    hoverDot:SetPoint("CENTER", self, "BOTTOMLEFT", X(bestX), Y(bestL))
     hoverDot:SetVertexColor(s.r, s.g, s.b, 1)
     hoverDot:Show()
+    if snapped then
+      guide:ClearAllPoints()
+      guide:SetPoint("TOP", self, "BOTTOMLEFT", X(bestX), G.H)
+      guide:SetPoint("BOTTOM", self, "BOTTOMLEFT", X(bestX), 0)
+      guide:Show()
+    else guide:Hide() end
+    local L = math.floor(bestL)
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-    GameTooltip:AddLine((ns:PersonAlias(s.p) or ns:PersonFirst(s.p)) .. (s.c.name and ("  (" .. s.c.name .. ")") or ""), s.r, s.g, s.b)
+    GameTooltip:AddLine(nameOf(s) .. (s.c.name and ("  (" .. s.c.name .. ")") or ""), s.r, s.g, s.b)
     if G.played then
-      GameTooltip:AddLine("Level " .. math.floor(bestL) .. " after " .. hoursText(x) .. " played", 0.85, 0.87, 0.9)
+      GameTooltip:AddLine("Level " .. L .. " after " .. hoursText(bestX) .. " played", 0.85, 0.87, 0.9)
     else
-      GameTooltip:AddLine("Level " .. math.floor(bestL) .. " on " .. date("%d.%m %H:%M", math.floor(x)), 0.85, 0.87, 0.9)
+      GameTooltip:AddLine("Level " .. L .. " on " .. date("%d.%m %H:%M", math.floor(bestX)), 0.85, 0.87, 0.9)
     end
-    GameTooltip:AddLine("Now level " .. (s.nowL or s.pts[#s.pts].l), 0.6, 0.63, 0.66)
+    -- everyone's time to that level, fastest (or first) first
+    if snapped then
+      local rows = {}
+      for _, o in ipairs(G.series) do
+        local at = reachedAt(o, L)
+        if at then rows[#rows + 1] = { s = o, at = at } end
+      end
+      table.sort(rows, function(a, b) return a.at < b.at end)
+      if #rows > 1 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(G.played and ("Everyone to " .. L) or ("First to " .. L), 0.6, 0.63, 0.66)
+        for k, r in ipairs(rows) do
+          local mine = r.s == s
+          GameTooltip:AddDoubleLine(ns.Colorize(k .. ". " .. nameOf(r.s), rgbHex(r.s)),
+            G.played and hoursText(r.at) or date("%d.%m", math.floor(r.at)), 1, 1, 1, mine and 1 or 0.8, mine and 1 or 0.8, mine and 1 or 0.8)
+        end
+      end
+    else
+      GameTooltip:AddLine("Now level " .. (s.nowL or s.pts[#s.pts].l), 0.6, 0.63, 0.66)
+    end
     GameTooltip:Show()
   end)
 
