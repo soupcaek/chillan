@@ -56,7 +56,7 @@ function N:SetWorldCard(on)
   ns.db.settings.worldCard = on and true or false
   if ns.Overlays.UpdateGroup then ns.Overlays:UpdateGroup() end
   self:Update()
-  if not on then ns.Print("The rep / XP card is hidden. Bring it back with … › Show the rep / XP card.") end
+  if not on then ns.Print("The rep / XP card is hidden. Bring it back with … › Cards › Rep / XP card.") end
 end
 
 local function goldText(copper)

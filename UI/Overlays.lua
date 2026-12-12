@@ -301,47 +301,68 @@ function O:UpdateFarmButton()
 end
 ns:Listen("FARM", function() O:UpdateFarmButton() end)
 
+-- (1.6.4) the ⋯ menu: a few rows, each with what it's set to; the choices open to the side on hover
 function O:PulseMenu(anchor)
   local S = ns.db.settings
+  local function opt(label, on, fn, keep) return { text = (on and "• " or "   ") .. label, color = on and C.text or C.text2, func = fn, keep = keep } end
+  local function val(t) return ns.Colorize(t, C.dim) end
   local items = {}
-  local function head(t) items[#items + 1] = { text = t, color = C.muted, func = function() end } end
-  local function opt(label, on, fn) items[#items + 1] = { text = (on and "• " or "   ") .. label, color = on and C.text or C.text2, func = fn } end
-  head("SHOW IN THE FEED")
-  for _, f in ipairs({ { "all", "Everything" }, { "ev", "Events only" }, { "chat", "Chat only" } }) do
-    opt(f[2], (S.evFilter or "all") == f[1], function() S.evFilter = f[1] ns.EventWindow:Redraw() end)
-  end
-  head("MODE")
-  opt("Automatic (where you are)", not S.pulseMode, function() S.pulseMode = nil ns:Fire("PULSE_MODE") end)
-  for _, k in ipairs({ "world", "dungeon", "raid", "bg" }) do
-    opt("Always " .. ns.Pulse.MODES[k]:lower(), S.pulseMode == k, function() S.pulseMode = k ns:Fire("PULSE_MODE") end)
-  end
-  -- (1.6.0) farm mode
-  head("FARM")
+  -- Feed: what it shows, attached, shown
+  local FEED = { all = "Everything", ev = "Events only", chat = "Chat only" }
+  local fv = S.eventFeed == false and "hidden" or FEED[S.evFilter or "all"]
+  items[#items + 1] = { text = "Feed: " .. val(fv), sub = function()
+    local l = {}
+    for _, f in ipairs({ { "all", "Everything" }, { "ev", "Events only" }, { "chat", "Chat only" } }) do
+      l[#l + 1] = opt(f[2], (S.evFilter or "all") == f[1], function() S.evFilter = f[1] ns.EventWindow:Redraw() end)
+    end
+    l[#l + 1] = opt("Attached to the bar", S.evDocked, function() ns.EventWindow:SetDocked(not S.evDocked) end)
+    l[#l + 1] = opt("Shown", S.eventFeed ~= false, function() S.eventFeed = not (S.eventFeed ~= false) ns.EventWindow:Apply() end)
+    return l
+  end }
+  -- Mode
+  local mv = S.pulseMode and ns.Pulse.MODES[S.pulseMode] or "Automatic"
+  items[#items + 1] = { text = "Mode: " .. val(mv), sub = function()
+    local l = { opt("Automatic (where you are)", not S.pulseMode, function() S.pulseMode = nil ns:Fire("PULSE_MODE") end) }
+    for _, k in ipairs({ "world", "dungeon", "raid", "bg" }) do
+      l[#l + 1] = opt("Always " .. ns.Pulse.MODES[k]:lower(), S.pulseMode == k, function() S.pulseMode = k ns:Fire("PULSE_MODE") end)
+    end
+    return l
+  end }
+  -- Raid mode
+  local rmS = ns.RaidMode and ns.RaidMode.Setting() or "auto"
+  local RM = { auto = "Quiet in raids", on = "Always quiet", off = "Off" }
+  items[#items + 1] = { text = "Raid mode: " .. val(RM[rmS]), sub = function()
+    local l = {
+      opt("Quiet in raids, chat folded", rmS == "auto", function() ns.RaidMode:SetMode("auto") end),
+      opt("Always quiet, chat folded", rmS == "on", function() ns.RaidMode:SetMode("on") end),
+      opt("Off", rmS == "off", function() ns.RaidMode:SetMode("off") end),
+    }
+    if ns.RaidMode and ns.RaidMode.peek and ns.RaidMode.On() then
+      l[#l + 1] = { text = "   Fold the gang chat", color = C.text2, func = function() ns.RaidMode:Peek(false) end }
+    end
+    return l
+  end }
+  -- Cards: the Watching strip and the rep / XP card
+  local shown = {}
+  if S.watchStrip ~= false then shown[#shown + 1] = "Watching" end
+  if S.worldCard ~= false then shown[#shown + 1] = "rep / XP" end
+  items[#items + 1] = { text = "Cards: " .. val(#shown > 0 and table.concat(shown, ", ") or "none"), sub = function()
+    return {
+      opt("Watching strip", S.watchStrip ~= false, function() S.watchStrip = (S.watchStrip == false) and true or false ns.Overlays:UpdateGroup() end),
+      opt("Rep / XP card", S.worldCard ~= false, function() ns.NowCard:SetWorldCard(S.worldCard == false) end),
+    }
+  end }
+  -- one click: farm, who to watch, move things, settings
   if ns.Farm and ns.Farm.On() then
     local fs = ns.Farm.Cur()
-    items[#items + 1] = { text = "   " .. (fs.paused and "Carry on farming" or "Pause the farm"), color = C.text2, func = function() ns.Farm:TogglePause() end }
-    items[#items + 1] = { text = "   Stop farming", color = C.red, func = function() ns.Farm:Stop() end }
+    items[#items + 1] = { text = fs.paused and "Carry on farming" or "Pause the farm", color = C.text2, func = function() ns.Farm:TogglePause() end }
+    items[#items + 1] = { text = "Stop farming", color = C.red, func = function() ns.Farm:Stop() end }
   else
-    items[#items + 1] = { text = "   Start farming here", color = C.green, func = function() ns.Farm:Start() end }
+    items[#items + 1] = { text = "Start farming here", color = C.green, func = function() ns.Farm:Start() end }
   end
-  -- (1.5.9) raid mode
-  head("RAID MODE")
-  local rmS = ns.RaidMode and ns.RaidMode.Setting() or "auto"
-  opt("Quiet in raids, chat folded", rmS == "auto", function() ns.RaidMode:SetMode("auto") end)
-  opt("Always quiet, chat folded", rmS == "on", function() ns.RaidMode:SetMode("on") end)
-  opt("Off", rmS == "off", function() ns.RaidMode:SetMode("off") end)
-  if ns.RaidMode and ns.RaidMode.peek and ns.RaidMode.On() then
-    items[#items + 1] = { text = "   Fold the gang chat", color = C.text2, func = function() ns.RaidMode:Peek(false) end }
-  end
-  head("WATCHING")
-  items[#items + 1] = { text = "   Choose who to watch…", color = C.text2, func = function() ns.Watch:Menu(anchor) end }
-  opt("Show the Watching strip", S.watchStrip ~= false, function() S.watchStrip = (S.watchStrip == false) and true or false ns.Overlays:UpdateGroup() end)
-  opt("Show the rep / XP card", S.worldCard ~= false, function() ns.NowCard:SetWorldCard(S.worldCard == false) end)
-  head("LAYOUT")
-  opt("Gang feed attached", S.evDocked, function() ns.EventWindow:SetDocked(not S.evDocked) end)
-  opt("Gang feed shown", S.eventFeed ~= false, function() S.eventFeed = not (S.eventFeed ~= false) ns.EventWindow:Apply() end)
-  items[#items + 1] = { text = "   Move things on screen", color = C.text2, func = function() UI.EditMode(true) end }
-  items[#items + 1] = { text = "   Settings", color = C.text2, func = function() ns.Window:Toggle("settings") end }
+  items[#items + 1] = { text = "Choose who to watch…", color = C.text2, func = function() ns.Watch:Menu(anchor) end }
+  items[#items + 1] = { text = "Move things on screen", color = C.text2, func = function() UI.EditMode(true) end }
+  items[#items + 1] = { text = "Settings", color = C.text2, func = function() ns.Window:Toggle("settings") end }
   UI.Menu(anchor, items, true)
 end
 

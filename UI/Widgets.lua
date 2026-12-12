@@ -890,7 +890,48 @@ end
 -- Enkel nedtrekksmeny
 ---------------------------------------------------------------------------
 local menu
+-- (1.6.4) a row can open a side menu: { text = "Feed: Everything", sub = { …items } } shows a ">" and
+-- opens its choices to the side on hover (or click), like the game's own menus
+local function buildMenu(m, items, w)
+  for _, b in ipairs(m.buttons) do b:Hide() end
+  m.measure = m.measure or UI.Text(m, 13, nil, C.text2)
+  m.measure:Hide()
+  w = w or 180
+  for _, it in ipairs(items) do
+    m.measure:SetText(it.text or "")
+    w = math.max(w, math.ceil(m.measure:GetStringWidth() or 0) + (it.sub and 56 or 40))
+  end
+  for i, it in ipairs(items) do
+    local b = m.buttons[i]
+    if not b then
+      b = UI.Button(m, w - 12, 28, "", "nav")
+      b.label:ClearAllPoints()
+      b.label:SetPoint("LEFT", 10, 0)
+      b.arrow = UI.Text(b, 13, nil, C.dim)
+      b.arrow:SetPoint("RIGHT", -10, 0)
+      b:HookScript("OnEnter", function(self)
+        if self.menuOwner and self.menuOwner.onRowEnter then self.menuOwner.onRowEnter(self) end
+      end)
+      b.menuOwner = m
+      m.buttons[i] = b
+    end
+    b.item = it
+    b:SetWidth(w - 12)
+    b:SetLabel(it.text)
+    UI.Track(b.label):SetTextColor(hex(it.color or C.text2))
+    b.arrow:SetText(it.sub and ">" or "")
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", 6, -6 - (i - 1) * 30)
+    b:Show()
+  end
+  m:SetSize(w, #items * 30 + 10)
+end
+
 function UI.Menu(anchor, items, below)
+  local function closeAll()
+    if menu then menu:Hide() menu.closer:Hide() end
+    if menu and menu.sub then menu.sub:Hide() end
+  end
   if not menu then
     menu = UI.Panel(UIParent, C.card, C.activeLine, false)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -901,37 +942,48 @@ function UI.Menu(anchor, items, below)
     menu.closer:SetAllPoints(UIParent)
     menu.closer:SetFrameStrata("FULLSCREEN")
     menu.closer:Hide()
-    menu.closer:SetScript("OnClick", function() menu:Hide() menu.closer:Hide() end)
+    menu.closer:SetScript("OnClick", function() closeAll() end)
+    menu.sub = UI.Panel(UIParent, C.card, C.activeLine, false)
+    menu.sub:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu.sub:SetFrameLevel(menu:GetFrameLevel() + 10)
+    menu.sub:EnableMouse(true)
+    menu.sub.buttons = {}
+    menu.sub:Hide()
+    menu:SetScript("OnHide", function() menu.sub:Hide() end)
   end
-  for _, b in ipairs(menu.buttons) do b:Hide() end
-  -- menu is as wide as its longest line (min 180), so nothing spills outside
-  menu.measure = menu.measure or UI.Text(menu, 13, nil, C.text2)
-  menu.measure:Hide()
-  local w = 180
-  for _, it in ipairs(items) do
-    menu.measure:SetText(it.text or "")
-    w = math.max(w, math.ceil(menu.measure:GetStringWidth() or 0) + 40)
-  end
-  for i, it in ipairs(items) do
-    local b = menu.buttons[i]
-    if not b then
-      b = UI.Button(menu, w - 12, 28, "", "nav")
-      b.label:ClearAllPoints()
-      b.label:SetPoint("LEFT", 10, 0)
-      menu.buttons[i] = b
+  local sub = menu.sub
+  local function openSub(row)
+    local it = row.item
+    if not it or not it.sub then sub:Hide() return end
+    local list = type(it.sub) == "function" and it.sub() or it.sub
+    buildMenu(sub, list, 160)
+    for _, b in ipairs(sub.buttons) do
+      b:SetScript("OnClick", function(self)
+        local x = self.item
+        if x.sub then return end
+        x.func()
+        -- a choice that keeps the menu (keep = true) redraws its side menu, others close everything
+        if x.keep then openSub(row) else closeAll() end
+      end)
     end
-    b:SetWidth(w - 12)
-    b:SetLabel(it.text)
-    UI.Track(b.label):SetTextColor(hex(it.color or C.text2))
-    b:SetPoint("TOPLEFT", 6, -6 - (i - 1) * 30)
-    b:SetScript("OnClick", function()
+    sub:ClearAllPoints()
+    sub:SetPoint("TOPLEFT", row, "TOPRIGHT", 8, 6)
+    sub:SetClampedToScreen(true)
+    sub:Show()
+  end
+  menu.onRowEnter = function(row) openSub(row) end
+  sub.onRowEnter = nil
+  buildMenu(menu, items, 180)
+  for _, b in ipairs(menu.buttons) do
+    b:SetScript("OnClick", function(self)
+      local it = self.item
+      if it.sub then openSub(self) return end
       -- the item runs first, straight from the click (some game actions only work that way)
       it.func()
-      menu:Hide() menu.closer:Hide()
+      closeAll()
     end)
-    b:Show()
   end
-  menu:SetSize(w, #items * 30 + 10)
+  sub:Hide()
   menu:ClearAllPoints()
   if below then
     menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
