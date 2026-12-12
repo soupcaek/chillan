@@ -722,6 +722,7 @@ end
 
 function W:Show(i)
   self:Create()
+  if i and i ~= self.tab and AH.DropBackground then AH.DropBackground() self.warm = nil self.warmAt = nil end
   self.tab = i or self.tab or 1
   for k, p in ipairs(self.pages) do p:SetShown(k == self.tab) end
   for k, b in ipairs(self.tabBtns) do
@@ -2243,8 +2244,10 @@ function W:BuildShop(p)
     local sum = 0
     for _, pt in ipairs(h14) do sum = sum + pt.v end
     local under = it.alert and cheapest and cheapest <= it.alert
+    local pend = AH.Pending and AH.Pending(req.key)
     r:Set(icon, qhex(q) .. (name or ("item " .. it.id)) .. "|r" .. (it.alert and dim("  alert " .. W.MoneyText(it.alert)) or ""),
-      cheapest and coins(cheapest) or (L and dim("none up") or dim("not checked")),
+      pend == "active" and ns.Colorize("checking …", C.amber) or (pend and not cheapest) and dim("in line …")
+        or cheapest and coins(cheapest) or (L and (L.state == "noanswer" and dim("no answer") or dim("none up")) or dim("not checked")),
       #h14 > 0 and coins(math.floor(sum / #h14)) or dim("—"),
       pctText(change(ns.Market.History(it.id, 7))),
       L and ns.Num(avail) or dim("—"))
@@ -2280,6 +2283,8 @@ function W:BuildShop(p)
       return
     end
     s.selId = it.id
+    -- (1.6.9) the one you click is checked first
+    if AH.open then AH.Ask(AH.ShopReq(it), function() W:DrawShop() end, false, true) end
     W:DrawShop()
   end)
   s.list:SetPoint("TOPLEFT", s.head, "BOTTOMLEFT", 0, -2)
@@ -2290,8 +2295,16 @@ function W:BuildShop(p)
   fl:SetPoint("BOTTOMLEFT", -4, 32) fl:SetPoint("BOTTOMRIGHT", 4, 32)
   s.sum = UI.Text(s.listP.body, 12, nil, C.muted)
   s.sum:SetPoint("BOTTOMLEFT", 2, 6)
-  s.check = button(s.listP.body, 140, 26, "Check prices", "mkSec", function()
-    for _, it in ipairs(AH.ShopList()) do AH.Ask(AH.ShopReq(it), function() W:DrawShop() end, true) end
+  -- (1.6.9) asked right away, ahead of anything warming in the background, and the button and
+  -- rows say what's happening (it used to queue behind a whole bag of background prices)
+  s.check = button(s.listP.body, 160, 26, "Check prices", "mkSec", function()
+    local l = AH.ShopList()
+    s.checking = {}
+    for i = #l, 1, -1 do
+      local req = AH.ShopReq(l[i])
+      s.checking[req.key] = true
+      AH.Ask(req, function(key) if s.checking then s.checking[key] = nil end W:DrawShop() end, true, true)
+    end
     W:DrawShop()
   end)
   s.check:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -2387,8 +2400,17 @@ function W:DrawShop()
   end
   s.listP.right:SetText(#l .. " " .. (#l == 1 and "item" or "items"))
   s.sum:SetText(#l == 0 and "" or (under > 0 and ns.Colorize(under .. " under your alert", C.green) or dim("none under an alert right now")))
-  s.check:SetLabel("Check prices" .. (#l > 0 and (" (" .. #l .. ")") or ""))
-  s.check:SetEnabled(AH.open and #l > 0)
+  local left = 0
+  for k in pairs(s.checking or {}) do if AH.Pending(k) then left = left + 1 else s.checking[k] = nil end end
+  if left > 0 then
+    s.check:SetLabel("Checking … " .. (#l - left) .. " / " .. #l)
+    s.check:SetEnabled(false)
+  else
+    s.checking = nil
+    s.check:SetLabel("Check prices" .. (#l > 0 and (" (" .. #l .. ")") or ""))
+    s.check:SetEnabled(AH.open and #l > 0)
+  end
+  if not AH.open and #l > 0 then s.check.tooltip = "Open the auction house to check prices." else s.check.tooltip = nil end
   if not s.selId and l[1] then s.selId = l[1].id end
   s.list:SetData(l)
   local sel

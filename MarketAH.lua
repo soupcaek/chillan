@@ -312,6 +312,19 @@ function AH.Ask(req, cb, force, urgent)
   pump()
 end
 function AH.Busy() return active ~= nil, #queue end
+-- (1.6.9) where an ask stands: "active" (asked, waiting for the answer), "queued", or nil
+function AH.Pending(key)
+  if active and active.key == key then return "active" end
+  for _, q in ipairs(queue) do if q.key == key then return "queued" end end
+end
+-- (1.6.9) leaving a tab: the prices it was warming in the background are dropped, so the next tab's
+-- (and what you click) don't wait behind a whole bag of them. Asks with something waiting on them stay.
+function AH.DropBackground()
+  for i = #queue, 1, -1 do
+    local q = queue[i]
+    if not q.urgent and not q.keep then table.remove(queue, i) end
+  end
+end
 
 local function readCommodities(itemID)
   local rows = {}

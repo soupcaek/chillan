@@ -3,7 +3,9 @@ local ADDON, ns = ...
 
 ns.CHANGELOG = {
   { v = "1.6.9", date = "12.12", items = {
-    "Speed chart: levels that can't be right (a gap in someone's history showing as one level taking 30+ hours, or several taking minutes) are left out, judged against the gang's time for that level. The line above the chart says how many" } },
+    "Speed chart: levels that can't be right (a gap in someone's history showing as one level taking 30+ hours, or several taking minutes) are left out, judged against the gang's time for that level. The line above the chart says how many",
+    "Item Tracker: Check prices asks right away, ahead of prices being warmed in the background, and the button counts them off (Checking … 1 / 3); rows say checking … / in line …. Clicking a row checks that item first",
+    "Market window: switching tab drops the previous tab's background prices, so the new tab isn't stuck behind a whole bag of them" } },
   { v = "1.6.8", date = "12.12", items = {
     "Progress chart: a new Speed view shows how many hours each level took (time played, smoothed over 3 levels). Hover a level to see everyone ranked fastest first; a ring marks each person's slowest level",
     "Hovering the chart snaps to the nearest level-up, so the flat line at 60 is easy to hit, and the popup ranks everyone's time to that level" } },
