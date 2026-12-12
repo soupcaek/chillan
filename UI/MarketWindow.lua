@@ -2418,12 +2418,22 @@ end
 ---------------------------------------------------------------------------
 -- Gang
 ---------------------------------------------------------------------------
+-- (1.6.6) profit, not turnover: what you sold after the cut minus what you bought on the auction
+-- house. Turnover stays beside it in grey.
+local function gold(v) v = math.abs(v) return coins(v >= 10000 and math.floor(v / 10000) * 10000 or v) end
+local function signed(v)
+  if v < 0 then return ns.Colorize("−", C.red) .. gold(v) end
+  return "+" .. gold(v)
+end
 local BOARDS = {
-  { "Made the most gold", function(x) return x.g end, function(v) return coins(math.floor(v / 10000) * 10000) end },
+  { "Profit", function(x) if (x.g or 0) > 0 or (x.b or 0) > 0 then return (x.g or 0) - (x.b or 0) end end, signed,
+    extra = function(x) return dim("of " .. math.floor((x.g or 0) / 10000) .. "g") end, neg = true },
+  { "Biggest buyers", function(x) return x.b end, function(v) return gold(v) end },
   { "Sold the most items", function(x) return x.i end, function(v) return ns.Num(v) end },
-  { "Most auctions posted", function(x) return x.p end, function(v) return ns.Num(v) end },
   { "Best sell-through", function(x) return (x.p or 0) >= 3 and math.min(100, math.floor((x.s or 0) / x.p * 100 + 0.5)) or nil end, function(v) return v .. " %" end },
 }
+local CARD_W = 280
+local DAYS = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
 
 function W:BuildGang(p)
   local g = {}
@@ -2434,9 +2444,10 @@ function W:BuildGang(p)
   g.note = UI.Text(p, 11, nil, C.dim)
   g.note:SetPoint("TOPRIGHT", -22, -6)
   g.tip = UI.InfoTip(p, g.note, "Gang market stats",
-    "Gold is what reached the mailbox after the auction house's 5 % cut. Sell-through is auctions sold out of auctions posted (from 3 posts). Each friend's Chillan shares only its own totals and its three biggest sales of the week. Sales are counted when you visit the auction house.")
+    "Profit is what you sold for after the auction house's 5 % cut, minus what you bought on the auction house (from any window). The grey number is everything sold. A sale's profit shows when you had bought that item: Chillan remembers what you paid, oldest first. Sales are counted from the \"buyer found\" message, your auction list, the \"Auction successful\" mail, and auctions you posted that vanished before their time ran out without being cancelled. Sell-through is auctions sold out of auctions posted (from 3 posts). Each friend's Chillan shares only its own totals and its five biggest sales of the week.")
   g.boards = {}
-  local bw = math.floor((WIDTH - 2 * PAD - 10) / 2)
+  local pw = WIDTH - 2 * PAD
+  local bw = math.floor((pw - CARD_W - 20) / 2)
   for i, def in ipairs(BOARDS) do
     local b = panel(p, def[1])
     b:SetSize(bw, 152)
@@ -2449,35 +2460,86 @@ function W:BuildGang(p)
       r.n:SetPoint("TOPLEFT", 0, y)
       r.n:SetText(tostring(k))
       r.who = UI.Text(b.body, 12, "semi", C.text)
-      r.who:SetPoint("TOPLEFT", 18, y)
-      r.who:SetWidth(90)
+      r.who:SetPoint("TOPLEFT", 16, y)
+      r.who:SetWidth(66)
       r.who:SetJustifyH("LEFT")
       r.who:SetWordWrap(false)
       r.track = solid(b.body, C.active, "ARTWORK")
       r.track:SetHeight(6)
-      r.track:SetPoint("TOPLEFT", 112, y - 4)
-      r.track:SetPoint("TOPRIGHT", -96, y - 4)
+      r.track:SetPoint("TOPLEFT", 86, y - 4)
+      r.track:SetPoint("TOPRIGHT", def.extra and -124 or -70, y - 4)
       r.bar = solid(b.body, k == 1 and C.amber or "6B6355", "OVERLAY")
       r.bar:SetHeight(6)
       r.bar:SetPoint("TOPLEFT", r.track, "TOPLEFT")
       r.v = UI.Text(b.body, 12, nil, C.text)
-      r.v:SetPoint("TOPRIGHT", 0, y)
+      r.v:SetPoint("TOPRIGHT", def.extra and -52 or 0, y)
       r.v:SetJustifyH("RIGHT")
+      if def.extra then
+        r.x = UI.Text(b.body, 11, nil, C.dim)
+        r.x:SetPoint("TOPRIGHT", 0, y - 1)
+        r.x:SetJustifyH("RIGHT")
+      end
       b.rows[k] = r
     end
     b.empty = UI.Text(b.body, 11, nil, C.dim)
     b.empty:SetPoint("CENTER")
     g.boards[i] = b
   end
+  -- your own week
+  local c = panel(p, "Your week")
+  c:SetSize(CARD_W, 314)
+  c:SetPoint("TOPLEFT", 2 * bw + 20, -34)
+  g.card = c
+  c.big = UI.Text(c.body, 20, "bold", C.green)
+  c.big:SetPoint("TOPLEFT", 0, -2)
+  c.bigL = UI.Text(c.body, 11, nil, C.dim)
+  c.bigL:SetPoint("BOTTOMLEFT", c.big, "BOTTOMRIGHT", 8, 2)
+  c.bigL:SetText("profit")
+  c.kv = {}
+  for k = 1, 5 do
+    local y = -36 - (k - 1) * 20
+    local l = UI.Text(c.body, 12, nil, C.dim)
+    l:SetPoint("TOPLEFT", 0, y)
+    local v = UI.Text(c.body, 12, nil, C.text)
+    v:SetPoint("TOPRIGHT", 0, y)
+    v:SetJustifyH("RIGHT")
+    v:SetWidth(CARD_W - 120)
+    v:SetWordWrap(false)
+    c.kv[k] = { l = l, v = v }
+  end
+  c.chartL = UI.Text(c.body, 10, nil, C.dim)
+  c.chartL:SetPoint("TOPLEFT", 0, -144)
+  c.chartL:SetText("SOLD PER DAY")
+  c.bars, c.days = {}, {}
+  local slot = math.floor((CARD_W - 19) / 7)
+  for d = 1, 7 do
+    local bar = solid(c.body, "6B6355", "ARTWORK")
+    bar:SetSize(16, 1)
+    bar:SetPoint("BOTTOMLEFT", (d - 1) * slot + math.floor((slot - 16) / 2), 16)
+    bar:EnableMouse(false)
+    local t = UI.Text(c.body, 9, nil, C.dim)
+    t:SetPoint("BOTTOM", bar, "BOTTOM", 0, -14)
+    t:SetText(DAYS[d])
+    c.bars[d], c.days[d] = bar, t
+  end
+  c.noChart = UI.Text(c.body, 11, nil, C.dim)
+  c.noChart:SetPoint("BOTTOM", 0, 40)
+  -- the sales
   g.salesP = panel(p, "Biggest sales this week")
   g.salesP:SetPoint("TOPLEFT", 0, -366)
   g.salesP:SetPoint("BOTTOMRIGHT", 0, 22)
-  g.sales = list(g.salesP.body, { 96, 60 }, nil, function(r, it)
+  local cols = { 90, 80, 74 }
+  g.head = header(g.salesP.body, cols, nil, "", "SOLD FOR", "PROFIT", "WHEN")
+  g.head:SetPoint("TOPLEFT") g.head:SetPoint("TOPRIGHT")
+  g.sales = list(g.salesP.body, cols, nil, function(r, it)
     local name, q, icon = itemName(it.id)
+    if (not name or it.id == 0) and it.n then name = it.n end
+    local pr = it.c and signed(it.g - it.c) or dim("–")
     r:Set(icon, ns.Colorize(it.who, it.col) .. "   " .. qhex(q) .. (name or ("item " .. it.id)) .. "|r" .. (it.q > 1 and dim("  ×" .. it.q) or ""),
-      coins(it.g), dim(ns.Ago(it.at)))
+      coins(it.g), pr, dim(date("%a %H:%M", it.at)))
   end)
-  g.sales:SetAllPoints(g.salesP.body)
+  g.sales:SetPoint("TOPLEFT", 0, -20)
+  g.sales:SetPoint("BOTTOMRIGHT")
   g.sales.emptyText = "No sales yet."
   g.mine = UI.Text(p, 11, nil, C.dim)
   g.mine:SetPoint("BOTTOMLEFT", 0, 2)
@@ -2495,7 +2557,7 @@ function W:GangRows(range)
   local s = AH.Stats()
   local mine = range == 1 and s.w or range == 2 and (s.pw and s.pw.wk == pwk and s.pw or nil) or s.t
   local n, col = who(me)
-  out[#out + 1] = { name = n, col = col, me = true, x = mine or { g = 0, i = 0, s = 0, p = 0 }, tops = range == 1 and AH.TopSales(ns.MondayOf(ns.Now()), 3) or {} }
+  out[#out + 1] = { name = n, col = col, me = true, x = mine or AH.blank(), tops = range == 1 and AH.TopSales(ns.MondayOf(ns.Now()), 5) or {} }
   local dup = ns:HiddenDuplicates() or {}
   for pid, p in pairs(ns.db.people or {}) do
     if pid ~= ns.pid and p.mk and not dup[pid] then
@@ -2512,15 +2574,75 @@ function W:GangRows(range)
         for _, t in ipairs(tops) do
           local g = AH.FixStack(t.id, t.q, t.g)
           cut = cut + (t.g - g)
-          fixedTops[#fixedTops + 1] = { id = t.id, q = t.q, g = g, at = t.at }
+          fixedTops[#fixedTops + 1] = { id = t.id, q = t.q, g = g, at = t.at, c = t.c }
         end
         tops = fixedTops
-        if cut > 0 then x = { g = math.max(0, (x.g or 0) - cut), i = x.i, s = x.s, p = x.p } end
+        if cut > 0 then x = { g = math.max(0, (x.g or 0) - cut), i = x.i, s = x.s, p = x.p, b = x.b } end
       end
-      out[#out + 1] = { name = nm, col = c, x = x or { g = 0, i = 0, s = 0, p = 0 }, tops = tops }
+      out[#out + 1] = { name = nm, col = c, x = x or AH.blank(), tops = tops }
     end
   end
   return out
+end
+
+-- your own card: this week, last week or all time
+function W:MyCard(range)
+  local s = AH.Stats()
+  local t = ns.Now()
+  local mon = ns.MondayOf(t)
+  local from, to = mon, t + 1
+  if range == 2 then from, to = ns.MondayOf(mon - 3 * 86400), mon elseif range == 3 then from = 0 end
+  local x = range == 1 and s.w or range == 2 and (s.pw and s.pw.wk == ns.PrevWeekKey() and s.pw) or range == 3 and s.t or nil
+  x = x or AH.blank()
+  local out = { profit = (x.g or 0) - (x.b or 0), sold = x.g or 0, bought = x.b or 0, sales = x.s or 0, items = x.i or 0, days = {} }
+  for d = 1, 7 do out.days[d] = 0 end
+  for _, sale in ipairs(s.sales) do
+    if sale.at >= from and sale.at < to then
+      if range ~= 3 then
+        local d = math.floor((sale.at - from) / 86400) + 1
+        if d >= 1 and d <= 7 then out.days[d] = out.days[d] + sale.g end
+      end
+      if sale.c and (not out.flip or sale.g - sale.c > out.flip.p) then out.flip = { p = sale.g - sale.c, id = sale.id, n = sale.n } end
+    end
+  end
+  local n, v = 0, 0
+  for _, o in ipairs(ns.db.mkOwned or {}) do if not o.sold then n, v = n + 1, v + (o.price or 0) end end
+  out.upN, out.upV = n, v
+  return out
+end
+
+function W:DrawCard(range)
+  local c = self.gangP.card
+  local m = self:MyCard(range)
+  c:SetTitle(range == 1 and "Your week" or range == 2 and "Your last week" or "You, all time")
+  c.big:SetText((m.sold == 0 and m.bought == 0) and "–" or m.profit < 0 and ("−" .. gold(m.profit)) or ("+" .. gold(m.profit)))
+  c.big:SetTextColor(hex(m.profit < 0 and C.red or C.green))
+  local flip = "–"
+  if m.flip then
+    local nm = itemName(m.flip.id)
+    flip = ((m.flip.id ~= 0 and nm) or m.flip.n or "?") .. " " .. signed(m.flip.p)
+  end
+  local rows = {
+    { "Sold (after cut)", coins(m.sold) },
+    { "Bought on the AH", coins(m.bought) },
+    { "Sales · items", ns.Num(m.sales) .. " · " .. ns.Num(m.items) },
+    { "Still up", m.upN > 0 and (m.upN .. (m.upN == 1 and " auction" or " auctions") .. " · ~" .. gold(m.upV)) or "nothing" },
+    { "Best flip", flip },
+  }
+  for k, r in ipairs(rows) do c.kv[k].l:SetText(r[1]) c.kv[k].v:SetText(r[2]) end
+  local top = 0
+  for d = 1, 7 do top = math.max(top, m.days[d]) end
+  local showChart = range ~= 3
+  local today = range == 1 and (math.floor((ns.Now() - ns.MondayOf(ns.Now())) / 86400) + 1) or 0
+  for d = 1, 7 do
+    local h = (top > 0 and m.days[d] > 0) and math.max(2, math.floor(84 * m.days[d] / top)) or 1
+    c.bars[d]:SetHeight(h)
+    c.bars[d]:SetColorTexture(hex(d == today and C.amber or "6B6355"))
+    c.bars[d]:SetShown(showChart)
+    c.days[d]:SetShown(showChart)
+  end
+  c.chartL:SetShown(showChart)
+  c.noChart:SetText(showChart and "" or dim("Days show for this week and last week."))
 end
 
 function W:DrawGang()
@@ -2538,36 +2660,46 @@ function W:DrawGang()
     local ranked = {}
     for _, r in ipairs(rows) do
       local v = def[2](r.x)
-      if v and v > 0 then ranked[#ranked + 1] = { r = r, v = v } end
+      if v and (v > 0 or (def.neg and v ~= 0)) then ranked[#ranked + 1] = { r = r, v = v } end
     end
     table.sort(ranked, function(a, c) return a.v > c.v end)
-    local top = ranked[1] and ranked[1].v or 1
+    local top = math.max(1, ranked[1] and ranked[1].v or 1)
     for k, row in ipairs(b.rows) do
       local e = ranked[k]
       local on = e ~= nil
       row.n:SetShown(on) row.who:SetShown(on) row.track:SetShown(on) row.v:SetShown(on) row.bar:SetShown(on)
+      if row.x then row.x:SetShown(on) end
       if e then
         row.who:SetText(ns.Colorize(e.r.name, e.r.col))
         row.v:SetText(def[3](e.v))
+        if row.x then row.x:SetText(def.extra(e.r.x)) end
         local tw = row.track:GetWidth()
-        if not tw or tw <= 0 then tw = 100 end
-        row.bar:SetWidth(math.max(2, tw * e.v / top))
+        if not tw or tw <= 0 then tw = 60 end
+        row.bar:SetWidth(math.max(2, tw * math.max(0, e.v) / top))
       end
     end
     b.empty:SetText(#ranked == 0 and "Nothing yet" or "")
     for k, e in ipairs(ranked) do if e.r.me then myPlaces[bi] = k end end
   end
+  self:DrawCard(g.range)
   local sales = {}
-  for _, r in ipairs(rows) do
-    for _, t in ipairs(r.tops or {}) do sales[#sales + 1] = { who = r.name, col = r.col, id = t.id, q = t.q, g = t.g, at = t.at } end
+  if g.range == 1 then
+    for _, r in ipairs(rows) do
+      for _, t in ipairs(r.tops or {}) do sales[#sales + 1] = { who = r.name, col = r.col, id = t.id, q = t.q, g = t.g, at = t.at, c = t.c, n = t.n } end
+    end
+  else
+    -- friends share only this week's: your own for the other ranges
+    local mon = ns.MondayOf(ns.Now())
+    local from, to = g.range == 2 and ns.MondayOf(mon - 3 * 86400) or 0, g.range == 2 and mon or nil
+    for _, t in ipairs(AH.TopSales(from, 12, to)) do sales[#sales + 1] = { who = rows[1].name, col = rows[1].col, id = t.id, q = t.q, g = t.g, at = t.at, c = t.c, n = t.n } end
   end
   table.sort(sales, function(a, c) return a.g > c.g end)
-  while #sales > 5 do table.remove(sales) end
-  g.salesP:SetTitle(g.range == 1 and "Biggest sales this week" or "Biggest sales (this week only)")
-  g.sales:SetData(g.range == 1 and sales or {})
+  while #sales > 12 do table.remove(sales) end
+  g.salesP:SetTitle(g.range == 1 and "Biggest sales this week" or g.range == 2 and "Your biggest sales last week" or "Your biggest sales")
+  g.sales:SetData(sales)
   local function ord(n) return n == 1 and "1st" or n == 2 and "2nd" or n == 3 and "3rd" or (n .. "th") end
   local parts = {}
-  local names = { "gold", "items sold", "posts", "sell-through" }
+  local names = { "profit", "buying", "items sold", "sell-through" }
   for bi = 1, 4 do if myPlaces[bi] then parts[#parts + 1] = ord(myPlaces[bi]) .. " in " .. names[bi] end end
   g.mine:SetText(#parts > 0 and (dim("Your line: ") .. ns.Colorize(table.concat(parts, " · "), C.text)) or dim("Your line: post something to get on the boards"))
 end

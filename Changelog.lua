@@ -2,6 +2,12 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.6", date = "12.12", items = {
+    "Market Gang tab reworked: Profit (sold after the cut minus what you bought on the AH) with the turnover in grey beside it, a Biggest buyers board, and Your week: profit, sold, bought, what's still up, your best flip and a chart of sales per day",
+    "Biggest sales list is wider: real dates (Sat 19:12) and the profit of a flip",
+    "Buys are counted from any auction house window, and Chillan remembers what you paid so a resale shows its profit",
+    "Fixed: sales while you were away from the AH weren't counted (Forever's new item colour code in the \"buyer found\" message)",
+    "The \"Auction successful\" mail now counts (from its subject and money), and an auction you posted that vanished before its time ran out, without being cancelled or expiring, counts as sold" } },
   { v = "1.6.5", date = "12.12", items = {
     "Faster gang messages: chat and events travel on their own lane, so status and sync traffic can never hold them up",
     "Outside instances whispers go out at once (the game only limits them inside instances); before, Chillan held everything to one a second",

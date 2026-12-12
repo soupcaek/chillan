@@ -15,7 +15,8 @@ local GK = C_AuctionHouse.GetItemKeyInfo
 C_AuctionHouse.GetItemKeyInfo = function(k) local r = GK(k) if k.itemID == 19143 then r.itemName = "Taran Icebreaker" end return r end
 GetInboxNumItems = function() return #MAIL end
 GetInboxInvoiceInfo = function(i) local m = MAIL[i] return "seller", m.name, "Buyer", m.bid, m.bid, 0, 0, 0, 0, 0, m.count end
-GetInboxHeaderInfo = function(i) return nil, nil, "Auction House", "Auction successful", 0, 0, MAIL[i].days end
+-- (1.6.6) Forever's mails carry no invoice: the subject and the money (after the cut) tell
+GetInboxHeaderInfo = function(i) local m = MAIL[i] return nil, nil, "Auction House", "Auction successful: " .. m.name, math.floor(m.bid * 0.95), 0, m.days end
 ''')
 LA.execute('FIRE("AUCTION_HOUSE_SHOW")'); run(1)
 LA.execute('C_AuctionHouse.PostItem({ id = 19143, name = "Taran Icebreaker" }, 2, 1, nil, 5000000)')
