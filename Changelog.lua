@@ -4,7 +4,8 @@ local ADDON, ns = ...
 ns.CHANGELOG = {
   { v = "1.6.7", date = "12.12", items = {
     "Instance resets: a copy's hour now runs from when you leave it, not when you went in. Chillan (and Naowh) said a slot was free a run's length too early; while you're inside, the copy can't free, and the tooltip says \"inside now\"",
-    "Copies from before the update get their leave time from the run's length" } },
+    "Copies from before the update get their leave time from the run's length",
+    "When the game says \"too many instances\" and Chillan thought you had one left, the stand-in it adds frees in 10 minutes instead of a full hour, and goes away as soon as you get into a new copy" } },
   { v = "1.6.6", date = "12.12", items = {
     "Market Gang tab reworked: Profit (sold after the cut minus what you bought on the AH) with the turnover in grey beside it, a Biggest buyers board, and Your week: profit, sold, bought, what's still up, your best flip and a chart of sales per day",
     "Biggest sales list is wider: real dates (Sat 19:12) and the profit of a flip",

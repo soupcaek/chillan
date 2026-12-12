@@ -269,7 +269,7 @@ function F.NoteEntry(name, at)
   d.live[name] = { at = t }
   -- a guess (see NoteCapHit) gives way to a real copy once we'd be over the cap
   if F.Lockouts().hour >= F.HOUR_CAP then
-    for i = #d.entries, 1, -1 do if d.entries[i].guess and t - d.entries[i].t < HOUR then table.remove(d.entries, i) break end end
+    for i = #d.entries, 1, -1 do if d.entries[i].guess and F.FreeAt(d.entries[i], t) > t then table.remove(d.entries, i) break end end
   end
   d.entries[#d.entries + 1] = { t = t, n = name, inn = (not at) or nil, out = at and t or nil }
   table.sort(d.entries, function(x, y) return x.t < y.t end)
@@ -302,7 +302,10 @@ function F.NoteCapHit()
     if F.FreeAt(e, t) > t and (not newest or e.t > newest) then newest, out = e.t, (e.inn and t or e.out) end
   end
   newest = newest or t
-  for _ = 1, F.HOUR_CAP - L.hour do d.entries[#d.entries + 1] = { t = newest, out = out or newest, n = "?", guess = true } end
+  -- (1.6.7) the usual reason is a copy freeing later than Chillan worked out, not a copy it missed: the
+  -- stand-in frees in 10 minutes (if the game still says no then, it's added again), and going into
+  -- a new copy proves a slot was free and drops it
+  for _ = 1, F.HOUR_CAP - L.hour do d.entries[#d.entries + 1] = { t = newest, out = t - HOUR + 600, n = "?", guess = true } end
   table.sort(d.entries, function(x, y) return x.t < y.t end)
   ns:Fire("PULSE")
 end
@@ -516,7 +519,7 @@ function F.LockTooltip(owner)
   table.sort(list, function(a, b) return a.t > b.t end)
   if #list > 0 then GameTooltip:AddLine(" ") end
   for _, e in ipairs(list) do
-    local where = e.guess and "(a copy the game counted)" or tostring(e.n or "?")
+    local where = e.guess and "(the game said not yet)" or tostring(e.n or "?")
     local r = not e.guess and runFor(e)
     local bits = {}
     if r and (r.bosses or 0) > 0 then bits[#bits + 1] = ns.Plural(r.bosses, "boss", "bosses") end
