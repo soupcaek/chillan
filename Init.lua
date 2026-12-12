@@ -120,6 +120,7 @@ local function help()
   print("  /chill minibar – show/hide the minibar")
   print("  /chill debug – show technical status")
   print("  /chill perf – addon memory · /chill leak – a 10-minute leak test")
+  print("  /chill net – how messages are flowing (queue, waits, boss-fight pauses)")
   print("  /chill farm [pause|stop] – farm mode: gold/h, resets, the session in the tiles and card")
   print("  /chill raid [auto|on|off] – raid mode: a slim, quiet bar in raids")
   print("  /chill toofast – \"too fast\" messages and what Chillan did before them")
@@ -348,6 +349,37 @@ SlashCmdList.CHILLAN = function(msg)
     else ns.Print("Price: type an item's name or shift-click it, e.g. /chill price arcane crystal") end
   elseif cmd == "bgdebug" then
     if ns.BGObj then ns.BGObj.Debug() end
+  elseif cmd == "net" then
+    -- (1.6.5) how messages are flowing
+    local C = ns.Comm
+    local st = C.stats
+    local q = C._queue
+    ns.Print("Messages")
+    print(string.format("  Queue: chat/events %d · status %d · background %d%s", #q[1], #q[2], #q[3],
+      C.InInstance() and " (background waits until you leave the instance)" or ""))
+    local w = C.waits or {}
+    if #w > 0 then
+      local sum, mx = 0, 0
+      for _, x in ipairs(w) do sum = sum + x if x > mx then mx = x end end
+      print(string.format("  Chat waited before sending: %.1f s on average, %.1f s at most (last %d)", sum / #w, mx, #w))
+    end
+    local parts = {}
+    for k, b in pairs(C._buckets or {}) do
+      local t = math.min(10, b.tok + (GetTime() - b.at))
+      parts[#parts + 1] = k .. " " .. math.floor(t) .. "/10"
+    end
+    print("  Allowance left: " .. (#parts > 0 and table.concat(parts, " · ") or "full") .. (C.InInstance() and "" or " · whispers aren't limited out here"))
+    local locked = C:InLockdown()
+    print("  Boss-fight lockdown: " .. (locked and "|cffF2777ANOW|r" or "no") .. " · paused " .. (st.lockdown or 0) .. " times"
+      .. " · Battle.net through a lockdown: " .. (st.bnThroughLock or 0) .. " ok, " .. (st.bnLocked or 0) .. " blocked")
+    print("  Received: " .. st.recv .. " (fast lane " .. (st.recvFast or 0) .. ", group " .. (st.recvGroup or 0) .. ", Battle.net " .. (st.recvBN or 0) .. ")"
+      .. " · unreadable (secret) " .. (st.secret or 0) .. " · catch-ups asked " .. (st.catchUps or 0))
+    print("  Sent: " .. st.sent .. " · failed " .. st.failed .. " · gave up " .. (st.gaveUp or 0) .. (st.lastErr and (" (last error " .. st.lastErr .. ")") or ""))
+    local scope, pids = C:GroupGang()
+    if scope then
+      local n = 0 for _ in pairs(pids) do n = n + 1 end
+      print("  Group: " .. n .. " of the gang with you, reached with one " .. scope .. " message")
+    end
   elseif cmd == "debug" then
     ns.debug = not ns.debug
     ns.Print("Debug " .. (ns.debug and "on" or "off"))

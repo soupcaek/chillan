@@ -2,6 +2,14 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.5", date = "12.12", items = {
+    "Faster gang messages: chat and events travel on their own lane, so status and sync traffic can never hold them up",
+    "Outside instances whispers go out at once (the game only limits them inside instances); before, Chillan held everything to one a second",
+    "In a group, gang members in it get one party/raid message instead of a whisper each: chat in a dungeon costs one send, not four",
+    "Quieter in instances: status every 45 s and background syncs wait until you're out, so the allowance goes to chat",
+    "After a boss fight (when the game hides the gang's messages) Chillan asks a friend for what you missed and fills in chat and feed",
+    "Chat is no longer dropped when the game throttles it; it keeps trying. Battle.net friends still get messages during a boss fight if the game allows it",
+    "/chill net shows how messages are flowing: queue, how long chat waited, the allowance left, boss-fight pauses" } },
   { v = "1.6.4", date = "12.12", items = {
     "Shorter ... menu: Feed, Mode, Raid mode and Cards show what they're set to and open their choices to the side on hover; farm, who to watch, moving things and settings are one click",
     "Hover the resets tile: the copies you used this hour (when, which dungeon, bosses, how long, when each frees)",

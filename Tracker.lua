@@ -391,6 +391,8 @@ function Tracker:MaybeSendStatus()
   local key, pos = stKey(msg)
   local age = GetTime() - lastST.at
   local send = key ~= lastST.key or age >= 60 or (pos ~= lastST.pos and age >= 40)
+  -- (1.6.5) in an instance status goes at most every 45 s, so chat gets the allowance
+  if ns.Comm.InInstance and ns.Comm.InInstance() then send = age >= 45 and (key ~= lastST.key or age >= 90) end
   if not send then return end
   lastST.at, lastST.key, lastST.pos = GetTime(), key, pos
   ns.Comm:Broadcast(msg, 2)

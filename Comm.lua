@@ -8,10 +8,38 @@ ns.Comm = Comm
 local SEP = "~"
 local queue = { {}, {}, {} } -- prioritet 1 (høy), 2 (normal), 3 (lav)
 Comm._queue = queue
-local tokens = 5
-local MAX_TOKENS = 8
-local RESERVE = { 1, 3, 5 } -- minste antall sendinger igjen før en melding med denne prioriteten går
-local TOKEN_EVERY = 1.0
+-- (1.6.5) how the game limits addon messages: every prefix has an allowance of 10 that comes back at
+-- 1 a second, on every chat type, except whispers outside instances (not limited at all). So:
+--   * chat and events (priority 1) go on their own prefix, ChillanC, with their own allowance;
+--     status, sync and the rest stay on Chillan. Background traffic can't hold chat up any more.
+--   * outside instances whispers just go (10 a second at most, to be kind to the server)
+--   * in a group, gang members in it get one PARTY / RAID message instead of a whisper each
+ns.PREFIX_FAST = "ChillanC"
+Comm.FAST_SINCE = "1.6.5"
+local ALLOW, REGEN = 10, 1
+local buckets = {}
+Comm._buckets = buckets
+local function bucket(key)
+  local t = GetTime()
+  local b = buckets[key]
+  if not b then b = { tok = ALLOW, at = t } buckets[key] = b end
+  b.tok = math.min(ALLOW, b.tok + (t - b.at) * REGEN)
+  b.at = t
+  return b
+end
+local function inInstance()
+  local ok, i = pcall(IsInInstance)
+  return ok and i and true or false
+end
+Comm.InInstance = inInstance
+-- a friend's Chillan reads the fast prefix (1.6.5 and newer)
+function Comm:Fast(pid)
+  local p = pid and ns.db.people[pid]
+  local v = p and p.version
+  return v and v ~= "" and not ns.NewerVersion(self.FAST_SINCE, v) or false
+end
+-- (1.6.5) how long chat waited in the queue (the last 20), for /chill net
+Comm.waits = {}
 local recentWhispers = {}
 local seenIds = {}
 local myFull
@@ -188,8 +216,14 @@ local function coalesceKey(item)
   return table.concat(key, "|")
 end
 
+local KEEP = { HR = true, HI = true, BY = true }
 local function enqueue(item, prio)
   prio = prio or 2
+  item.prio = prio
+  item.born = item.born or GetTime()
+  item.mtype = item.mtype or item.msg:match("^[^~]*~[^~]*~([^~]*)")
+  -- (1.6.5) heartbeats and hellos aren't held back in instances (else friends think you went offline)
+  if KEEP[item.mtype or ""] then item.keep = true end
   local key = coalesceKey(item)
   if key then
     item.ckey = key
@@ -209,6 +243,45 @@ local function enqueue(item, prio)
     end
   end
   table.insert(queue[prio], item)
+  -- (1.6.5) the low queue can't grow without end while it waits for you to leave an instance
+  if #queue[3] > 250 then table.remove(queue[3], 1) end
+end
+Comm._enqueue = enqueue
+
+-- (1.6.5) gang members in your party / raid: one group message reaches them all. Returns the scope,
+-- the set of their pids, and whether all of them read the fast prefix.
+function Comm:GroupGang()
+  if not (IsInGroup and IsInGroup()) then return nil end
+  local raid = IsInRaid and IsInRaid()
+  local n = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+  local names = {}
+  for i = 1, (raid and n or math.min(4, n)) do
+    local unit = raid and ("raid" .. i) or ("party" .. i)
+    local ok, nm = pcall(UnitName, unit)
+    if ok and type(nm) == "string" and not ns.isSecret(nm) and nm ~= "" then names[#names + 1] = nm end
+  end
+  if #names == 0 then return nil end
+  local t, pids, any, allFast = ns.Now(), {}, false, true
+  for char, r in pairs(ns.db.roster) do
+    if r.pid and r.pid ~= ns.pid and r.heard and (t - r.heard) <= self.ONLINE_WINDOW and char:sub(1, 3) ~= "bn:" then
+      for _, nm in ipairs(names) do
+        if sameChar(char, nm) then
+          if not pids[r.pid] then
+            pids[r.pid] = true
+            any = true
+            if not self:Fast(r.pid) then allFast = false end
+          end
+          break
+        end
+      end
+    end
+  end
+  if not any then return nil end
+  local scope = raid and "RAID" or "PARTY"
+  if LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and not IsInGroup(LE_PARTY_CATEGORY_HOME) then
+    scope = "INSTANCE_CHAT"
+  end
+  return scope, pids, allFast
 end
 
 -- Send til én mottaker (whisper)
@@ -232,10 +305,16 @@ function Comm:Broadcast(msg, prio, logged)
     enqueue({ msg = msg, chatType = "CHANNEL", target = tostring(self.chanId), logged = logged }, 3)
   end
   local t = ns.Now()
+  -- (1.6.5) the gang members in your group: one PARTY / RAID message
+  local scope, inGroup, allFast = self:GroupGang()
+  if scope then
+    enqueue({ msg = msg, chatType = scope, fastOK = allFast, logged = logged }, prio)
+  end
+  inGroup = inGroup or {}
   local groups = {}
   for char, r in pairs(ns.db.roster) do
     if r.heard and (t - r.heard) <= self.ONLINE_WINDOW and not (r.offlineAt and (t - r.offlineAt) < 300)
-      and not (r.pid and r.pid == ns.pid) then
+      and not (r.pid and r.pid == ns.pid) and not (r.pid and inGroup[r.pid]) then
       local key = r.pid or char
       groups[key] = groups[key] or {}
       table.insert(groups[key], { char = char, r = r })
@@ -260,7 +339,7 @@ function Comm:Broadcast(msg, prio, logged)
   -- online gjennom andre i gjengen (annen layer/realm), så ingen går glipp av dem
   if prio == 1 then
     for pid, p in pairs(ns.db.people) do
-      if pid ~= ns.pid and not covered[pid] and p.via and (t - p.via) < 80 then
+      if pid ~= ns.pid and not covered[pid] and not inGroup[pid] and p.via and (t - p.via) < 80 then
         local target = self:TargetFor(p)
         local r = target and ns.db.roster[target]
         if target and not (r and r.offlineAt and (t - r.offlineAt) < 600) then
@@ -447,9 +526,43 @@ function Comm:InLockdown()
   return ok and locked == true
 end
 
-local function trySend(item)
+-- (1.6.5) which prefix a queued message goes on: chat and events (priority 1) on the fast one when the
+-- receiver reads it, the rest on the normal one
+local function prefixFor(item)
+  if item.prio ~= 1 then return ns.PREFIX end
+  if item.chatType == "WHISPER" then
+    local r = ns.db.roster[item.target]
+    return (r and Comm:Fast(r.pid)) and ns.PREFIX_FAST or ns.PREFIX
+  end
+  if item.fastOK then return ns.PREFIX_FAST end
+  return ns.PREFIX
+end
+-- the allowance a message uses: nil = not limited (whispers outside instances)
+local function costKey(item, prefix)
+  if item.chatType == "WHISPER" and type(item.target) == "string" and item.target:sub(1, 3) == "bn:" then return "BN" end
+  if item.chatType == "WHISPER" and not inInstance() then return nil end
+  return prefix
+end
+Comm._prefixFor, Comm._costKey = prefixFor, costKey
+
+-- returns sent, drop, locked, throttled
+local function trySend(item, prefix)
+  prefix = prefix or ns.PREFIX
   if item.chatType == "WHISPER" and type(item.target) == "string" and item.target:sub(1, 3) == "bn:" then
-    return sendBN(tonumber(item.target:sub(4)), item.msg)
+    local fn = (C_BattleNet and C_BattleNet.SendGameData) or BNSendGameData
+    if not fn then return false, true end
+    local ok, result = pcall(fn, tonumber(item.target:sub(4)), prefix, item.msg)
+    if not ok then Comm.stats.failed = Comm.stats.failed + 1 Comm.stats.lastErr = "BN: " .. tostring(result) return false, true end
+    if result == nil or result == 0 or result == true then
+      Comm.stats.sent = Comm.stats.sent + 1
+      Comm.stats.sentBN = (Comm.stats.sentBN or 0) + 1
+      return true
+    end
+    if result == 3 or result == 8 then return false, false, false, true end
+    if result == 11 then return false, false, true end
+    Comm.stats.failed = Comm.stats.failed + 1
+    Comm.stats.lastErr = "BN: " .. tostring(result)
+    return false, true
   end
   -- ikke hvisk til noen som nettopp viste seg å være offline (de sier hei selv når de logger på)
   local target = item.target
@@ -468,6 +581,10 @@ local function trySend(item)
     if not Comm.chanId then return false, true end
     target = tostring(Comm.chanId)
   end
+  -- (1.6.5) a group message to a group you've left: drop it
+  if (item.chatType == "PARTY" or item.chatType == "RAID" or item.chatType == "INSTANCE_CHAT") and not (IsInGroup and IsInGroup()) then
+    return false, true
+  end
   local fn = item.logged and C_ChatInfo.SendAddonMessageLogged or C_ChatInfo.SendAddonMessage
   if not fn then fn = C_ChatInfo.SendAddonMessage end
   if item.chatType == "WHISPER" then
@@ -476,7 +593,8 @@ local function trySend(item)
     Comm.lastTarget = Comm.lastTarget or {}
     Comm.lastTarget[norm(ns.ShortName(target))] = item.target
   end
-  local ok, result = pcall(fn, ns.PREFIX, item.msg, item.chatType, target)
+  local tgt = (item.chatType == "WHISPER" or item.chatType == "CHANNEL") and target or nil
+  local ok, result = pcall(fn, prefix, item.msg, item.chatType, tgt)
   if not ok then Comm.stats.failed = Comm.stats.failed + 1 Comm.stats.lastErr = tostring(result) return false, true end
   if result == nil or result == true or result == 0 then Comm.stats.sent = Comm.stats.sent + 1 return true end
   if result == LOCKDOWN then
@@ -487,66 +605,95 @@ local function trySend(item)
     Comm.chanBlockedAt = ns.Now() -- InvalidChannel: kanalen tar ikke imot addon-meldinger
     return false, true
   end
+  if result == 12 then return false, true end -- TargetOffline
   Comm.stats.failed = Comm.stats.failed + 1
   Comm.stats.lastErr = tostring(result)
-  if Enum and Enum.SendAddonMessageResult then
-    local R = Enum.SendAddonMessageResult
-    if result == R.Success then return true end
-    if result == R.AddonMessageThrottle or result == R.ChannelThrottle or result == R.GeneralError then
-      return false, false
-    end
-  end
-  if result == false then return false, false end
+  if result == 3 or result == 8 or result == 9 or result == false then return false, false, false, true end
   return false, true -- andre feil (f.eks. mottaker ikke gyldig): forkast
 end
+Comm._trySend = trySend
 
+-- (1.6.5) the queue: up to 10 sends a second, each from its own allowance (a message that has to wait
+-- for its prefix doesn't hold up one that can go). Chat is never thrown away for being throttled; it
+-- keeps trying for two minutes. During a boss fight (the game's lockdown) group messages and whispers
+-- wait; Battle.net ones still try, in case the game lets them through.
 local ticker = CreateFrame("Frame")
-local elapsedTok, elapsedSend = 0, 0
--- Sender det første som er klart, i prioritert rekkefølge. Et element som venter
--- på nytt forsøk (struping/feil) blokkerer ikke resten av køen.
-ticker:SetScript("OnUpdate", function(_, dt)
-  elapsedTok = elapsedTok + dt
-  if elapsedTok >= TOKEN_EVERY then
-    elapsedTok = 0
-    if tokens < MAX_TOKENS then tokens = tokens + 1 end
-  end
-  elapsedSend = elapsedSend + dt
-  if elapsedSend < 0.1 or tokens <= 0 then return end
-  elapsedSend = 0
-  -- locked down (boss fight in an instance): keep everything queued, try again after
-  if Comm.lockedUntil and GetTime() < Comm.lockedUntil then return end
-  if Comm:InLockdown() then Comm.lockedUntil = GetTime() + 1 return end
+local elapsedSend = 0
+local wasLocked, lockStart = false, nil
+local function pickAndSend()
   local t = now()
+  local inst = inInstance()
+  local locked = (Comm.lockedUntil and t < Comm.lockedUntil) or Comm:InLockdown()
+  -- the boss fight just ended: ask what we missed
+  if locked and not wasLocked then lockStart = ns.Now() end
+  if wasLocked and not locked then
+    local since = lockStart
+    C_Timer.After(2, function() if Comm.CatchUp then Comm:CatchUp(since, "lockdown") end end)
+  end
+  wasLocked = locked and true or false
   for p = 1, 3 do
     local q = queue[p]
-    -- chat og dings (1) kan alltid sende; status (2) og bakgrunn (3) lar noen
-    -- sendinger stå igjen, så en chatmelding når flere venner med en gang
-    if tokens < RESERVE[p] then q = {} end
     for i = 1, #q do
       local item = q[i]
-      if not item.notBefore or item.notBefore <= t then
-        local sent, drop, locked = trySend(item)
-        if locked then
-          -- not the message's fault: keep it (and its place), pause the queue a moment
-          Comm.lockedUntil = GetTime() + 2
+      local ready = not item.notBefore or item.notBefore <= t
+      -- the low queue waits until you're out of the instance (heartbeats and hellos excepted)
+      if ready and p == 3 and inst and not item.keep then ready = false end
+      local isBN = item.chatType == "WHISPER" and type(item.target) == "string" and item.target:sub(1, 3) == "bn:"
+      if ready and locked and not isBN then ready = false end
+      if ready and isBN and Comm.bnLockedUntil and t < Comm.bnLockedUntil then ready = false end
+      local prefix, key, b
+      if ready then
+        prefix = prefixFor(item)
+        key = costKey(item, prefix)
+        if key then
+          b = bucket(key)
+          -- the normal prefix keeps a few for status: the low queue only goes with 3 or more left
+          if b.tok < ((p == 3) and 3 or 1) then ready = false end
+        end
+      end
+      if ready then
+        local sent, drop, lockedNow, throttled = trySend(item, prefix)
+        if lockedNow then
+          if isBN then Comm.bnLockedUntil = GetTime() + 2 Comm.stats.bnLocked = (Comm.stats.bnLocked or 0) + 1
+          else Comm.lockedUntil = GetTime() + 2 end
           return
         end
-        if sent or drop then
+        if sent then
           table.remove(q, i)
-          if sent then tokens = tokens - 1 end
+          if b then b.tok = b.tok - 1 end
+          if isBN and locked then Comm.stats.bnThroughLock = (Comm.stats.bnThroughLock or 0) + 1 end
+          if p == 1 then
+            table.insert(Comm.waits, GetTime() - (item.born or GetTime()))
+            if #Comm.waits > 20 then table.remove(Comm.waits, 1) end
+          end
+        elseif drop then
+          table.remove(q, i)
         else
           item.tries = (item.tries or 0) + 1
-          if item.tries > 4 then
+          if throttled and b then b.tok = 0 end
+          if throttled and not b then Comm.whisperCool = GetTime() + 1 end
+          -- chat keeps trying (two minutes); the rest gives up after 4 tries
+          local giveUp
+          if p == 1 then giveUp = (GetTime() - (item.born or 0)) > 120 else giveUp = item.tries > 4 end
+          if giveUp then
             table.remove(q, i)
+            Comm.stats.gaveUp = (Comm.stats.gaveUp or 0) + 1
           else
-            item.notBefore = t + 2 * item.tries
-            tokens = 0
+            item.notBefore = t + math.min(5, item.tries)
           end
         end
         return
       end
     end
   end
+end
+Comm._pickAndSend = pickAndSend
+ticker:SetScript("OnUpdate", function(_, dt)
+  elapsedSend = elapsedSend + dt
+  if elapsedSend < 0.1 then return end
+  elapsedSend = 0
+  if Comm.whisperCool and GetTime() < Comm.whisperCool then return end
+  pickAndSend()
 end)
 
 -- Rydd gamle meldings-IDer (de trengs bare for å hindre dobbel visning)
@@ -603,8 +750,16 @@ end
 Comm.stats = { recv = 0, recvChan = 0, recvWhisper = 0, otherCode = 0, otherProto = 0, sent = 0, failed = 0 }
 
 local function onAddonMessage(prefix, text, channel, sender, isBN)
-  if prefix ~= ns.PREFIX and not (ns.MARKET_PREFIX and ns.MARKET_PREFIX[prefix]) then return end
-  if ns.isSecret(text) or ns.isSecret(sender) then return end
+  -- (1.6.5) a message the game won't let us read (boss fight, some instances): counted, and asked for
+  -- again afterwards (Comm:CatchUp)
+  if ns.isSecret(prefix) or ns.isSecret(text) or ns.isSecret(sender) then
+    local st0 = Comm.stats
+    st0.secret = (st0.secret or 0) + 1
+    Comm.missedAt = Comm.missedAt or ns.Now()
+    Comm.lastMissed = ns.Now()
+    return
+  end
+  if prefix ~= ns.PREFIX and prefix ~= ns.PREFIX_FAST and not (ns.MARKET_PREFIX and ns.MARKET_PREFIX[prefix]) then return end
   if type(text) ~= "string" or type(sender) ~= "string" then return end
   if Comm:IsMe(sender) then return end
   local f = ns.Split(text, SEP)
@@ -627,6 +782,13 @@ local function onAddonMessage(prefix, text, channel, sender, isBN)
     r.bn = true
     st.recvBN = (st.recvBN or 0) + 1
   end
+  -- (1.6.5) a group message counts as direct (like a whisper), not as the gang channel
+  if channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT" then
+    r.party = ns.Now()
+    st.recvGroup = (st.recvGroup or 0) + 1
+    channel = "WHISPER"
+  end
+  if prefix == ns.PREFIX_FAST then st.recvFast = (st.recvFast or 0) + 1 end
   if channel == "WHISPER" then
     r.whisper = ns.Now()
     -- (om vennen hører oss på kanalen avgjøres av HR-hjerteslaget i Sync.lua –
@@ -872,6 +1034,7 @@ end
 function Comm:Init()
   if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
     C_ChatInfo.RegisterAddonMessagePrefix(ns.PREFIX)
+    C_ChatInfo.RegisterAddonMessagePrefix(ns.PREFIX_FAST)
     -- (1.4.26) prices travel on their own prefixes, so they get their own send allowance and never
     -- hold up chat or status messages
     for pre in pairs(ns.MARKET_PREFIX or {}) do C_ChatInfo.RegisterAddonMessagePrefix(pre) end

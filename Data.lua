@@ -537,6 +537,58 @@ function Data:OnPeerOnline(pid, sender)
   Comm:SendTo(sender, Comm:Build("SQ", ns.pid, ns.Now() - since), 2)
 end
 
+-- (1.6.5) catching up after a boss fight (or an instance) where the game wouldn't let us read the
+-- gang's messages: one friend sends the chat and feed lines since then. Only asked when something
+-- unreadable actually came in, at most once a minute.
+function Comm:CatchUp(since, why)
+  if not ns.codeHash or not since then return end
+  -- nothing unreadable came in since then
+  if not self.lastMissed or self.lastMissed < since - 5 then return end
+  if self.lastCatchUp and GetTime() - self.lastCatchUp < 60 then return end
+  -- someone online with 1.6.5+, outside your group if possible (your group was in the same fight)
+  local _, inGroup = self:GroupGang()
+  inGroup = inGroup or {}
+  local best, bestOut
+  for pid, p in pairs(ns.db.people) do
+    if pid ~= ns.pid and ns:IsOnline(p) and self:Fast(pid) then
+      if not inGroup[pid] then bestOut = bestOut or p else best = best or p end
+    end
+  end
+  local p = bestOut or best
+  local to = p and ns.RouteTo(p)
+  if not to then return end
+  self.lastCatchUp = GetTime()
+  self.missedAt, self.lastMissed = nil, nil
+  self.stats.catchUps = (self.stats.catchUps or 0) + 1
+  self:SendTo(to, self:Build("CQ", ns.pid, math.max(30, math.floor(ns.Now() - since + 10))), 1)
+end
+Comm:Handle("CQ", function(f, sender)
+  local agoSince = math.min(1800, num(f[2]) or 300)
+  local since = ns.Now() - agoSince
+  local n = 0
+  for i = math.max(1, #ns.db.chat - 40), #ns.db.chat do
+    local it = ns.db.chat[i]
+    if it and it.t > since and n < 25 then
+      n = n + 1
+      Comm:SendTo(sender, Comm:Build("CH", it.id, it.pid, it.char, ns.Now() - it.t, it.text), 2, true)
+    end
+  end
+  n = 0
+  for i = math.max(1, #ns.db.feed - 40), #ns.db.feed do
+    local it = ns.db.feed[i]
+    if it and it.t > since and n < 25 then
+      n = n + 1
+      Comm:SendTo(sender, Comm:Build("EV", it.id, it.pid, it.char, it.kind, ns.Now() - it.t, it.a or "", it.b or "", it.c or "", it.d or ""), 2)
+    end
+  end
+end)
+-- left an instance where messages came in unreadable: catch up too
+ns:On("PLAYER_ENTERING_WORLD", function()
+  C_Timer.After(5, function()
+    if Comm.missedAt and not Comm.InInstance() then Comm:CatchUp(Comm.missedAt, "instance") end
+  end)
+end)
+
 Comm:Handle("SQ", function(f, sender)
   local agoSince = num(f[2]) or 999999999
   local since = ns.Now() - agoSince
