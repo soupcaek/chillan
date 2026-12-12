@@ -220,12 +220,36 @@ end)
 -- inside doesn't count. A reset doesn't give an hour back.
 ---------------------------------------------------------------------------
 local HOUR = 3600
+-- (1.6.6) a copy's hour runs from when you LEFT it (or last left it, after going back in), not from
+-- when you went in: Henrik's ZF copies freed a run's length later than Chillan and Naowh said. While
+-- you're inside, it can't free.
+function F.FreeAt(e, t)
+  if e.inn then return (t or time()) + HOUR end
+  return (e.out or e.t) + HOUR
+end
+-- the newest entry for a copy
+local function entryOf(d, name)
+  for i = #(d.entries or {}), 1, -1 do local e = d.entries[i] if e.n == name and not e.guess then return e end end
+end
+-- you're out of every copy (left, or into a different one)
+local function leaveAll(d, t, except)
+  for _, e in ipairs(d.entries or {}) do
+    if e.inn and e ~= except then e.inn = nil e.out = t end
+  end
+end
+F.LeaveAll = function(t) leaveAll(db(), t or time()) end
 local function prune(d)
   local t = time()
   d.entries = d.entries or {}
   while d.entries[1] and t - d.entries[1].t > 86400 do table.remove(d.entries, 1) end
   d.live = d.live or {}
-  for k, v in pairs(d.live) do if type(v) ~= "table" or t - (v.at or 0) >= HOUR then d.live[k] = nil end end
+  for k, v in pairs(d.live) do
+    if type(v) ~= "table" then d.live[k] = nil
+    else
+      local e = entryOf(d, k)
+      if t >= (e and F.FreeAt(e, t) or ((v.at or 0) + HOUR)) then d.live[k] = nil end
+    end
+  end
 end
 -- a copy entered at `at` (now by default); returns true when it counted
 function F.NoteEntry(name, at)
@@ -234,13 +258,20 @@ function F.NoteEntry(name, at)
   prune(d)
   local t = at or time()
   local copy = d.live[name]
-  if copy and t - copy.at < HOUR then return false end
+  if copy then
+    -- back into the same copy: not a new one, but its hour starts again when you leave
+    local e = entryOf(d, name)
+    leaveAll(d, t, e)
+    if e and not at then e.inn, e.out = true, nil end
+    return false
+  end
+  leaveAll(d, t)
   d.live[name] = { at = t }
   -- a guess (see NoteCapHit) gives way to a real copy once we'd be over the cap
   if F.Lockouts().hour >= F.HOUR_CAP then
     for i = #d.entries, 1, -1 do if d.entries[i].guess and t - d.entries[i].t < HOUR then table.remove(d.entries, i) break end end
   end
-  d.entries[#d.entries + 1] = { t = t, n = name }
+  d.entries[#d.entries + 1] = { t = t, n = name, inn = (not at) or nil, out = at and t or nil }
   table.sort(d.entries, function(x, y) return x.t < y.t end)
   ns:Fire("PULSE")
   return true
@@ -266,10 +297,12 @@ function F.NoteCapHit()
   local L = F.Lockouts()
   if L.hour >= F.HOUR_CAP then return end
   local t = time()
-  local newest
-  for _, e in ipairs(d.entries) do if t - e.t < HOUR and (not newest or e.t > newest) then newest = e.t end end
+  local newest, out
+  for _, e in ipairs(d.entries) do
+    if F.FreeAt(e, t) > t and (not newest or e.t > newest) then newest, out = e.t, (e.inn and t or e.out) end
+  end
   newest = newest or t
-  for _ = 1, F.HOUR_CAP - L.hour do d.entries[#d.entries + 1] = { t = newest, n = "?", guess = true } end
+  for _ = 1, F.HOUR_CAP - L.hour do d.entries[#d.entries + 1] = { t = newest, out = out or newest, n = "?", guess = true } end
   table.sort(d.entries, function(x, y) return x.t < y.t end)
   ns:Fire("PULSE")
 end
@@ -314,12 +347,26 @@ ns:On("UI_ERROR_MESSAGE", function(_, msg)
 end)
 -- going in: a dungeon or raid, not a /reload or login inside
 ns:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
-  if isLogin or isReload then return end
+  if not ns.db then return end
   local ok, inI, kind = pcall(IsInInstance)
-  if not (ok and inI and (kind == "party" or kind == "raid")) then return end
+  local d = db()
+  if not (ok and inI and (kind == "party" or kind == "raid")) then
+    -- out in the world: every copy you were in starts its hour now
+    if not (isLogin or isReload) then leaveAll(d, time()) end
+    return
+  end
   local okN, name = pcall(GetInstanceInfo)
-  if okN and type(name) == "string" and not ns.isSecret(name) then F.NoteEntry(name) end
+  if not (okN and type(name) == "string" and not ns.isSecret(name)) then return end
+  if isLogin or isReload then
+    -- back inside after a login or reload: the copy is held again until you leave
+    local e = d.live and d.live[name] and entryOf(d, name)
+    if e then e.inn, e.out = true, nil end
+    return
+  end
+  F.NoteEntry(name)
 end)
+-- logging out inside: its hour runs from then
+ns:On("PLAYER_LOGOUT", function() if ns.db then leaveAll(db(), time()) end end)
 -- { hour = n, day = n, nextFree = secs or nil }
 function F.Lockouts()
   local d = ns.db and ns.db.farm
@@ -327,16 +374,30 @@ function F.Lockouts()
   local t = time()
   local hour, day, oldest = 0, 0, nil
   for _, e in ipairs(list) do
-    local age = t - e.t
-    if age < 86400 then day = day + 1 end
-    if age < HOUR then
+    if t - e.t < 86400 then day = day + 1 end
+    local free = F.FreeAt(e, t)
+    if free > t then
       hour = hour + 1
-      if not oldest or e.t < oldest then oldest = e.t end
+      if not e.inn and (not oldest or free < oldest) then oldest = free end
     end
   end
-  local nextFree = (hour >= F.HOUR_CAP and oldest) and (oldest + HOUR - t) or nil
-  return { hour = hour, day = day, nextFree = nextFree, oldest = oldest and (oldest + HOUR - t) or nil }
+  local nextFree = (hour >= F.HOUR_CAP and oldest) and (oldest - t) or nil
+  return { hour = hour, day = day, nextFree = nextFree, oldest = oldest and (oldest - t) or nil }
 end
+-- (1.6.6) once: copies from before this version get a leave time from their run (its start plus its
+-- length), the closest Chillan can tell
+ns:On("PLAYER_LOGIN", function() C_Timer.After(1.5, function()
+  if not ns.db then return end
+  local d = db()
+  if d.lockV3 then return end
+  d.lockV3 = true
+  for _, e in ipairs(d.entries or {}) do
+    if not e.out and not e.inn and not e.guess and F.RunFor then
+      local r = F.RunFor(e)
+      if r and r.dur then e.out = e.t + r.dur end
+    end
+  end
+end) end)
 -- (1.6.1) once: the list 1.6.0 kept (some copies twice, some clocks moved) is rebuilt from the runs you
 -- did in the last hour (each run is a copy you went into, at its start)
 ns:On("PLAYER_LOGIN", function() C_Timer.After(1, function()
@@ -425,6 +486,9 @@ function F.Tooltip(owner)
 end
 -- (1.6.4) the run that went with a copy (started within two minutes of going in)
 local function runFor(e)
+  return F.RunFor(e)
+end
+function F.RunFor(e)
   local best
   local function try(r)
     if type(r) == "table" and r.name == e.n and r.start and math.abs(r.start - e.t) < 120 then best = r end
@@ -447,7 +511,7 @@ function F.LockTooltip(owner)
   local t = time()
   local list = {}
   for _, e in ipairs(ns.db.farm and ns.db.farm.entries or {}) do
-    if t - e.t < 3600 then list[#list + 1] = e end
+    if F.FreeAt(e, t) > t then list[#list + 1] = e end
   end
   table.sort(list, function(a, b) return a.t > b.t end)
   if #list > 0 then GameTooltip:AddLine(" ") end
@@ -458,7 +522,7 @@ function F.LockTooltip(owner)
     if r and (r.bosses or 0) > 0 then bits[#bits + 1] = ns.Plural(r.bosses, "boss", "bosses") end
     if r and r.dur then bits[#bits + 1] = math.floor(r.dur / 60) .. "m" end
     local left = date("%H:%M", e.t) .. "  " .. where .. (#bits > 0 and ("  |cff78808A" .. table.concat(bits, " · ") .. "|r") or "")
-    GameTooltip:AddDoubleLine(left, "frees " .. ns.RaidMode.mmss(e.t + 3600 - t), 0.92, 0.92, 0.96, 0.6, 0.63, 0.66)
+    GameTooltip:AddDoubleLine(left, e.inn and "inside now" or ("frees " .. ns.RaidMode.mmss(F.FreeAt(e, t) - t)), 0.92, 0.92, 0.96, 0.6, 0.63, 0.66)
   end
   local earlier = L.day - L.hour
   if earlier > 0 then GameTooltip:AddLine(earlier .. " more earlier today", 0.52, 0.55, 0.57) end
