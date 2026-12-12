@@ -195,6 +195,15 @@ ns:On("PARTY_KILL", function()
   if not s or s.paused then return end
   s.mobs = (s.mobs or 0) + 1
 end)
+-- (1.6.3) the gold looted since the last run ended (or the session began), and which run this was
+function F.RunGold()
+  local s = F.Cur()
+  if not s then return 0, 0 end
+  local g = F.Gold(s) - (s.runGold0 or 0)
+  s.runGold0 = F.Gold(s)
+  s.runNo = (s.runNo or 0) + 1
+  return math.max(0, g), s.runNo
+end
 -- a dungeon run done during the session (a reset ends one): the runs and their average time
 ns:Listen("RUN_CARD", function(sum)
   local s = F.Cur()
@@ -418,6 +427,15 @@ function F.LockLine()
   return line
 end
 
+-- (the feed, 1.6.3) one line per farm run: "Zul'Farrak run 4 · 8 bosses · 9g 40s · 14m"
+function ns.FarmRunText(it)
+  local bosses, n = tostring(it.d or ""):match("^(%d+)|(%d+)")
+  local bits = { tostring(it.a or "?") .. (tonumber(n) and (" run " .. n) or "") }
+  if tonumber(bosses) then bits[#bits + 1] = ns.Plural(tonumber(bosses), "boss", "bosses") end
+  bits[#bits + 1] = F.GoldShort(tonumber(it.c) or 0)
+  if tonumber(it.b) then bits[#bits + 1] = ns.Duration(tonumber(it.b)) end
+  return table.concat(bits, " · ")
+end
 -- (the feed) "farmed Zul'Farrak · 1h 12m · 4 runs · 84g · 71g/h"
 function ns.FarmText(it)
   local secs, gold = tonumber(it.b) or 0, tonumber(it.c) or 0

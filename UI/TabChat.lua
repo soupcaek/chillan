@@ -537,6 +537,9 @@ function ns.FeedLine(it, withTime)
   elseif it.kind == "FARM" then
     icon, color = "Diamond", C.gold
     text = ns.FarmText(it)
+  elseif it.kind == "FARMRUN" then
+    icon, color = "Diamond", C.gold
+    text = ns.FarmRunText(it)
   elseif it.kind == "DUNGEON" then
     icon, color = "Shield", "8FB8E8"
     local members = ns.Extras:RunMembers(it)
@@ -590,6 +593,7 @@ function ns.FeedShort(it)
   if it.kind == "CUNT" then return I("Skull", C.red) .. who .. ns.Colorize(" put ", C.text2) .. ns.Colorize(tostring(it.a), C.red) .. ns.Colorize(" on the Cunt List", C.text2) end
   if it.kind == "ENSEEN" then return I("Target", C.red) .. "Enemy " .. tostring(it.a) .. ns.Colorize(" seen by", C.text2) .. who end
   if it.kind == "FARM" then return I("Diamond", C.gold) .. who .. ns.Colorize(" " .. ns.FarmText(it), C.text2) end
+  if it.kind == "FARMRUN" then return I("Diamond", C.gold) .. who .. ns.Colorize(" · " .. ns.FarmRunText(it), C.text2) end
   if it.kind == "DUNGEON" then
     local bosses = tonumber(((it.d or ""):match("^(%d+)")))
     local deaths = tonumber(it.c) or 0

@@ -409,6 +409,16 @@ end
 
 -- Felles hendelse (feed) fra meg
 function Tracker:Event(kind, a, b, c, d)
+  -- (1.6.3) farm mode: no line per boss, rare or drop, and the run's end becomes one farm line
+  -- (bosses, gold looted this run, time)
+  if ns.Farm and ns.Farm.On() then
+    if kind == "BOSS" or kind == "KILL" or kind == "LOOT" then return end
+    if kind == "DUNGEON" then
+      local gold, n = ns.Farm.RunGold()
+      local bosses = tonumber(tostring(d or ""):match("^(%d+)")) or 0
+      kind, a, b, c, d = "FARMRUN", a, b, tostring(gold), bosses .. "|" .. n
+    end
+  end
   local id = ns.Comm:NewId()
   local msg = ns.Comm:Build("EV", id, ns.pid, ns.Comm:MyFull(), kind, 0, a or "", b or "", c or "", d or "")
   ns.Comm:Seen(id)
