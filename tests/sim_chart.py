@@ -82,6 +82,17 @@ fx = L.eval('(function() for _, s in ipairs(CH.G.series) do if s.c.name == "Fast
 tip = L.eval('HOVER(%f, %f)' % (fx[0] + 2, fx[1] - 1))
 print("  played hover:", tip)
 check("played hover snaps to the level-30 dot", "Level 30 after 36 h" in tip)
+# odd levels: a 40 h level and a run of near-zero ones among normal ones are left out
+L.execute('''
+local function mk(t) return { raw = t } end
+local norm = {} for l = 30, 40 do norm[l] = 3 end
+local a, b, c = {}, {}, {}
+for l = 30, 40 do a[l], b[l], c[l] = 3.2, 2.8, 3 end
+a[35] = 40; b[33], b[34] = 0.01, 0.3
+ODD = { mk(a), mk(b), mk(c) }
+DROPPED = CH.G.DropOdd(ODD)
+''')
+check("odd levels dropped (%s)" % L.eval('DROPPED'), L.eval('DROPPED') == 3 and L.eval('ODD[1].raw[35]') is None and L.eval('ODD[1].raw[34]') == 3.2 and L.eval('ODD[2].raw[33]') is None)
 errs = list(A[1].ERRORS.values())
 check("no errors after speed " + str(errs[:2]), not errs)
 

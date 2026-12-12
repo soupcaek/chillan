@@ -2,6 +2,8 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.9", date = "12.12", items = {
+    "Speed chart: levels that can't be right (a gap in someone's history showing as one level taking 30+ hours, or several taking minutes) are left out, judged against the gang's time for that level. The line above the chart says how many" } },
   { v = "1.6.8", date = "12.12", items = {
     "Progress chart: a new Speed view shows how many hours each level took (time played, smoothed over 3 levels). Hover a level to see everyone ranked fastest first; a ring marks each person's slowest level",
     "Hovering the chart snaps to the nearest level-up, so the flat line at 60 is easy to hit, and the popup ranks everyone's time to that level" } },

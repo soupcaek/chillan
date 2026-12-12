@@ -124,7 +124,8 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
   alts:SetPoint("LEFT", seg, "RIGHT", 16, 0)
   local hint = UI.Text(graphPage, 11, nil, C.dim)
   hint:SetPoint("LEFT", alts, "RIGHT", 4, 0)
-  hint:SetText("Click a name below to hide or show it · wheel to zoom, drag to move")
+  G.HINT = "Click a name below to hide or show it · wheel to zoom, drag to move"
+  hint:SetText(G.HINT)
   local zoomBtn = UI.Button(graphPage, 90, 22, "Reset zoom", "mkSec", function()
     G.view = { 0, 1 }
     drawGraph()
@@ -273,6 +274,7 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
     hoverDot:Hide()
     guide:Hide()
     local speed = cs().mode == 3
+    hint:SetText(G.HINT)
     local played = cs().mode >= 2
     local hidden = cs().hidden
     local people = ns:SortedPeople()
@@ -487,18 +489,50 @@ ns:RegisterTab("stats", "Stats", "Board", function(tab)
         for L = math.floor(a.l), math.floor(b.l) - 1 do raw[L] = (b.x - a.x) / dl / 3600 end
       end
     end
+    return raw, G.Smooth(raw)
+  end
+  function G.Smooth(raw)
     local sm = {}
     for L, _ in pairs(raw) do
       local sum, n = 0, 0
       for k = L - 1, L + 1 do if raw[k] then sum, n = sum + raw[k], n + 1 end end
       sm[L] = sum / n
     end
-    return raw, sm
+    return sm
+  end
+  local function median(t)
+    if #t == 0 then return nil end
+    table.sort(t)
+    local m = math.floor((#t + 1) / 2)
+    return #t % 2 == 1 and t[m] or (t[m] + t[m + 1]) / 2
+  end
+  -- (1.6.8) levels that can't be right are left out: a gap in someone's history (Chillan not running,
+  -- a /played that didn't update) shows as one level taking 30+ hours, or several taking minutes.
+  -- Judged against the gang's time for that level (3+ people), else against the person's own pace.
+  function G.DropOdd(list)
+    local byL = {}
+    for _, s in ipairs(list) do for L, h in pairs(s.raw) do byL[L] = byL[L] or {} table.insert(byL[L], h) end end
+    local gang = {}
+    for L, t in pairs(byL) do if #t >= 3 then gang[L] = median(t) end end
+    local dropped = 0
+    for _, s in ipairs(list) do
+      local own = {}
+      for _, h in pairs(s.raw) do own[#own + 1] = h end
+      local mine = median(own) or 0
+      for L, h in pairs(s.raw) do
+        local ref = gang[L] or mine
+        if h < 0.05 or (ref > 0 and (h > ref * 3 or h < ref / 4)) then s.raw[L] = nil dropped = dropped + 1 end
+      end
+      s.sm = G.Smooth(s.raw)
+    end
+    return dropped
   end
   function G.DrawSpeed(shown)
     local lvMin, lvMax, hMax = nil, nil, 0
+    for _, s in ipairs(shown) do s.raw, s.sm = G.LevelHours(s.pts) end
+    G.dropped = G.DropOdd(shown)
+    hint:SetText(G.dropped > 0 and (G.dropped .. (G.dropped == 1 and " level" or " levels") .. " that can't be right left out (gaps in someone's history) · wheel to zoom") or G.HINT)
     for _, s in ipairs(shown) do
-      s.raw, s.sm = G.LevelHours(s.pts)
       local d = {}
       for L, h in pairs(s.sm) do d[#d + 1] = { x = L, l = h } end
       table.sort(d, function(a, b) return a.x < b.x end)
