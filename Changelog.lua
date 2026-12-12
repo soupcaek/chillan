@@ -7,7 +7,8 @@ ns.CHANGELOG = {
     "Biggest sales list is wider: real dates (Sat 19:12) and the profit of a flip",
     "Buys are counted from any auction house window, and Chillan remembers what you paid so a resale shows its profit",
     "Fixed: sales while you were away from the AH weren't counted (Forever's new item colour code in the \"buyer found\" message)",
-    "The \"Auction successful\" mail now counts (from its subject and money), and an auction you posted that vanished before its time ran out, without being cancelled or expiring, counts as sold" } },
+    "The \"Auction successful\" mail now counts (from its subject and money), and an auction you posted that vanished before its time ran out, without being cancelled or expiring, counts as sold",
+    "Profit only knows buys from this version on: friends on an older Chillan show \"no buys\" next to their number until they update" } },
   { v = "1.6.5", date = "12.12", items = {
     "Faster gang messages: chat and events travel on their own lane, so status and sync traffic can never hold them up",
     "Outside instances whispers go out at once (the game only limits them inside instances); before, Chillan held everything to one a second",

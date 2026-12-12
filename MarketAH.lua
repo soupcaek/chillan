@@ -905,7 +905,8 @@ function AH.Backfill(list)
       local have = up[k] or 0
       if have >= x.qty then
         up[k] = have - x.qty
-      elseif t > x.at + (HOURS[x.dur or 3] or 48) * 3600 - 300 then
+      -- (a post from before 1.6.6 has no length saved: taken as the shortest, 12 hours)
+      elseif t > x.at + (HOURS[x.dur or 1] or 12) * 3600 - 300 then
         x.gone = "time"       -- ran out: sold or expired, can't tell
       else
         x.sold = true

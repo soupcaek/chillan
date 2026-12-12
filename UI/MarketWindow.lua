@@ -2427,7 +2427,7 @@ local function signed(v)
 end
 local BOARDS = {
   { "Profit", function(x) if (x.g or 0) > 0 or (x.b or 0) > 0 then return (x.g or 0) - (x.b or 0) end end, signed,
-    extra = function(x) return dim("of " .. math.floor((x.g or 0) / 10000) .. "g") end, neg = true },
+    extra = function(r) return r.hasB and dim("of " .. math.floor((r.x.g or 0) / 10000) .. "g") or dim("no buys") end, neg = true },
   { "Biggest buyers", function(x) return x.b end, function(v) return gold(v) end },
   { "Sold the most items", function(x) return x.i end, function(v) return ns.Num(v) end },
   { "Best sell-through", function(x) return (x.p or 0) >= 3 and math.min(100, math.floor((x.s or 0) / x.p * 100 + 0.5)) or nil end, function(v) return v .. " %" end },
@@ -2444,7 +2444,7 @@ function W:BuildGang(p)
   g.note = UI.Text(p, 11, nil, C.dim)
   g.note:SetPoint("TOPRIGHT", -22, -6)
   g.tip = UI.InfoTip(p, g.note, "Gang market stats",
-    "Profit is what you sold for after the auction house's 5 % cut, minus what you bought on the auction house (from any window). The grey number is everything sold. A sale's profit shows when you had bought that item: Chillan remembers what you paid, oldest first. Sales are counted from the \"buyer found\" message, your auction list, the \"Auction successful\" mail, and auctions you posted that vanished before their time ran out without being cancelled. Sell-through is auctions sold out of auctions posted (from 3 posts). Each friend's Chillan shares only its own totals and its five biggest sales of the week.")
+    "Profit is what you sold for after the auction house's 5 % cut, minus what you bought on the auction house (from any window). The grey number is everything sold. A sale's profit shows when you had bought that item: Chillan remembers what you paid, oldest first. Sales are counted from the \"buyer found\" message, your auction list, the \"Auction successful\" mail, and auctions you posted that vanished before their time ran out without being cancelled. Sell-through is auctions sold out of auctions posted (from 3 posts). A friend on an older Chillan shows \"no buys\": their number is everything they sold until they update. Each friend's Chillan shares only its own totals and its five biggest sales of the week.")
   g.boards = {}
   local pw = WIDTH - 2 * PAD
   local bw = math.floor((pw - CARD_W - 20) / 2)
@@ -2557,7 +2557,7 @@ function W:GangRows(range)
   local s = AH.Stats()
   local mine = range == 1 and s.w or range == 2 and (s.pw and s.pw.wk == pwk and s.pw or nil) or s.t
   local n, col = who(me)
-  out[#out + 1] = { name = n, col = col, me = true, x = mine or AH.blank(), tops = range == 1 and AH.TopSales(ns.MondayOf(ns.Now()), 5) or {} }
+  out[#out + 1] = { name = n, col = col, me = true, hasB = true, x = mine or AH.blank(), tops = range == 1 and AH.TopSales(ns.MondayOf(ns.Now()), 5) or {} }
   local dup = ns:HiddenDuplicates() or {}
   for pid, p in pairs(ns.db.people or {}) do
     if pid ~= ns.pid and p.mk and not dup[pid] then
@@ -2579,7 +2579,8 @@ function W:GangRows(range)
         tops = fixedTops
         if cut > 0 then x = { g = math.max(0, (x.g or 0) - cut), i = x.i, s = x.s, p = x.p, b = x.b } end
       end
-      out[#out + 1] = { name = nm, col = c, x = x or AH.blank(), tops = tops }
+      -- (1.6.6) an older Chillan doesn't send what it bought: its profit is really its turnover
+      out[#out + 1] = { name = nm, col = c, hasB = mk.hasB, x = x or AH.blank(), tops = tops }
     end
   end
   return out
@@ -2672,7 +2673,7 @@ function W:DrawGang()
       if e then
         row.who:SetText(ns.Colorize(e.r.name, e.r.col))
         row.v:SetText(def[3](e.v))
-        if row.x then row.x:SetText(def.extra(e.r.x)) end
+        if row.x then row.x:SetText(def.extra(e.r)) end
         local tw = row.track:GetWidth()
         if not tw or tw <= 0 then tw = 60 end
         row.bar:SetWidth(math.max(2, tw * math.max(0, e.v) / top))
