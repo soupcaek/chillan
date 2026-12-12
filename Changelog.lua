@@ -2,6 +2,12 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.4", date = "12.12", items = {
+    "Shorter ... menu: Feed, Mode, Raid mode and Cards show what they're set to and open their choices to the side on hover; farm, who to watch, moving things and settings are one click",
+    "Hover the resets tile: the copies you used this hour (when, which dungeon, bosses, how long, when each frees)",
+    "A reset is shared with your group, so every Chillan in it counts the next entry as a new copy (only the one who resets sees the game's message)",
+    "Death reacts reworked: Gay, F and Deserved show up in most popups, 24 new ones (L, Uninstall, Imagine dying, Bozo, Kinda gay ...), the soft and filler ones are gone. Stacked reacts read F x3",
+    "Death lines say \"3rd death today\" and keep score when the same killer gets you again (\"Sandcrawler 3 - 0 Henrik\"), plus 40 new lines" } },
   { v = "1.6.3", date = "12.12", items = {
     "Farm mode keeps the gang feed quiet: no line per boss, rare or drop. Each run (each reset) is one line instead: bosses killed, gold looted that run and the run time",
     "No recap prompt per farm run; the session line still goes out when you stop farming" } },
