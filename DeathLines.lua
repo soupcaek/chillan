@@ -57,6 +57,17 @@ D.POOLS = {
     "Some {c} named {k} just ruined {n}'s whole damn evening.",
     "{k} bullied {n} to death in {z}. Hunt the fucker. Hunt his alts.",
     "{k} sent {n} to the graveyard in record time. Fucking hell.",
+    -- (1.6.4) more
+    "{n} got caught slipping in {z} by {k}. Fucking amateur hour.",
+    "{k} two-buttoned {n} in {z}. Two fucking buttons.",
+    "{n} got ganked by {k} and is now writing a strongly worded letter.",
+    "{n} got sat down by a {c} in {z}. Sit, boy.",
+    "{k} just made {n} a highlight on some Alliance asshole's stream.",
+    "{n} picked a fight with {k} in {z}. Wrong fucking guy.",
+    "A {c} called {k} sent {n} back to the spirit healer. Gang, remember that name.",
+    "{n} got honor-farmed by {k}. Somebody fucking avenge him.",
+    "{k} caught {n} with his pants down in {z}. Disgraceful shit.",
+    "{n} died to a {c}. Sylvanas is disappointed. So are we.",
   },
   FALL = {
     "{n} jumped off a cliff in {z}. Gravity: 1, dumbass: 0.",
@@ -68,6 +79,11 @@ D.POOLS = {
     "Who needs a flight master? {n} did. Now he's goddamn paste.",
     "{n} fell off some shit in {z} and died like an idiot. Iconic.",
     "{n} missed the jump. By a lot. Like, a fucking lot.",
+    -- (1.6.4) more
+    "{n} tried to parkour in {z}. The ground won by knockout.",
+    "{n} jumped. {n} died. {n} is a fucking moron.",
+    "{n} forgot he isn't a goddamn mage with slow fall.",
+    "{n} took a shortcut in {z}. Straight to the fucking graveyard.",
   },
   DROWN = {
     "{n} forgot he needs air. Fucking genius.",
@@ -139,6 +155,33 @@ D.POOLS = {
     "{n} got dunked on by {k}. Spirit healer says hi, dumbass.",
     "{n} got stomped by {k} like a goddamn grape.",
     "{n} vs {k}: one-sided, brutal, fucking hilarious.",
+    -- (1.6.4) more
+    "{n} got merked by {k} in {z}. A fucking mob. With no brain.",
+    "{k} just ended {n}'s whole career in {z}.",
+    "{n} got speedrun to the graveyard by {k}.",
+    "{n} thought {k} looked easy. {k} did not give a fuck.",
+    "{k} sent {n} back to the spirit healer, no questions asked.",
+    "{n} got folded like a lawn chair by {k} in {z}.",
+    "{n} got washed by {k}. Somebody hand him a tissue.",
+    "{k} put {n} in the dirt in {z}. Pathetic shit.",
+    "{n} pulled {k}, then pulled his whole fucking family too.",
+    "{n} got outplayed by {k}. An NPC. Outplayed.",
+    "{k} did {n} dirty in {z}. Absolutely filthy.",
+    "{n} died to {k}. The gang will never let this go.",
+    "{n} lost to {k} in {z}. Uninstall, maybe?",
+    "{k} clapped {n}'s cheeks in {z}. Respectfully.",
+    "{n} forgot to press the buttons and {k} punished him for it.",
+    "{n} got absolutely cooked by {k}. Medium rare.",
+    "{k} turned {n} into a corpse run in {z}. Enjoy the walk.",
+    "{n} got erased by {k} in {z}. Ctrl+Z doesn't work, buddy.",
+    "{n} vs {k} in {z}: {k} wins, flawless victory.",
+    "{n} died to {k}. Even the {k} feels bad about it.",
+    "{k} handed {n} a free trip to the graveyard in {z}.",
+    "{n} got put to sleep by {k}. Night night, idiot.",
+    "{n} trusted his gear against {k}. Big fucking mistake.",
+    "{n} got bonked by {k} in {z}. Bonk.",
+    "{k} has claimed another victim in {z}: {n}. Dumbass.",
+    "{n} died to {k} with full mana. Every single fucking point.",
   },
 }
 
@@ -399,8 +442,38 @@ function D:Line(item, nameText, baseHex)
   local cx = item.d ~= "" and item.d or "player"
   line = ns.Article(line, cx)
   line = line:gsub("{c}", function() return cx end)
+  -- (1.6.4) "3rd death today" and, when the same killer got him before, the score
+  local ctx = self:Context(item, nameText)
+  if ctx then line = line .. "|cff" .. C.dim .. "  " .. ctx .. "|r" .. back end
   if baseHex then line = "|cff" .. baseHex .. line .. "|r" end
   return line
+end
+
+local ORD = { "1st", "2nd", "3rd" }
+local function ord(n) return ORD[n] or (n .. "th") end
+local ctxCache = setmetatable({}, { __mode = "k" })
+-- the deaths this person had today up to this one, and how often this killer got him (in the feed)
+function D:Context(item, nameText)
+  if not item or not item.pid or not item.t then return nil end
+  local c = ctxCache[item]
+  if not c then
+    local day = date("%Y-%m-%d", item.t)
+    local killer = item.c ~= "" and item.c or nil
+    local today, byKiller = 0, 0
+    for _, x in ipairs(ns.db and ns.db.feed or {}) do
+      if x.kind == "DEAD" and x.pid == item.pid and x.t and x.t <= item.t then
+        if date("%Y-%m-%d", x.t) == day then today = today + 1 end
+        if killer and x.c == killer then byKiller = byKiller + 1 end
+      end
+    end
+    c = { today = today, byKiller = byKiller, killer = killer }
+    ctxCache[item] = c
+  end
+  local bits = {}
+  if c.today >= 2 then bits[#bits + 1] = ord(c.today) .. " death today" end
+  if c.killer and c.byKiller >= 2 then bits[#bits + 1] = c.killer .. " " .. c.byKiller .. " – 0 " .. tostring(nameText or "") end
+  if #bits == 0 then return nil end
+  return table.concat(bits, " · ")
 end
 
 function D:Kicker(item)

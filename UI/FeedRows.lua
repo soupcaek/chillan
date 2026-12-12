@@ -187,7 +187,7 @@ local function fill(fr, row, msg)
   end
   for _, idx in ipairs(order) do
     local c = counts[idx]
-    pill(ns.ReactionText(item, idx) .. (c > 1 and ("  " .. c) or ""), "chillanrx:" .. tostring(item.id) .. ":" .. idx, nil,
+    pill(ns.ReactionText(item, idx) .. (c > 1 and (" ×" .. c) or ""), "chillanrx:" .. tostring(item.id) .. ":" .. idx, nil,
       function() if canReact(item) then ns.Data:React(item, idx) end end)
   end
   if n > 0 then h = h + lines * (PILL_H + 4) + 1 end

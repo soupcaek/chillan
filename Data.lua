@@ -849,10 +849,30 @@ ns.REACTIONS = {
 ns.REACTIONS_DEAD = {
   "Hahaha!", "RIP", "Noob!", "F", "Gay", "LOL", "KEKW", "Skill issue", "Git gud", "Bruh", "Oof", "o7", "Unlucky", "Classic", "Corpse run!", "Walk it off", "Was it lag?", "Blame tank", "Blame healer", "Floor tank", "Not again", "Again?!", "Res pls", "Pathetic", "Sad", "Tragic", "Big oof", "Nice try", "Deserved", "Get rekt", "Who did it?", "Cry about it", "Smooth", "Pain", "Rest easy", "Gone too soon", "Ripperoni", "Ded", "Dirt nap", "Ouch!", "Omegalul", "Fall damage?", "Huh?", "Carry harder", "Avenge me!", "Floor is cozy", "Spirit buddy", "Durability!", "Chalk outline", "Pepega",
   "OMEGALUL", "LULW", "Sadge", "PepeHands", "monkaS",
+  -- (1.6.4) new ones (always added at the end: a reaction is sent as its number)
+  "L", "Massive L", "Uninstall", "Imagine dying", "Clip it", "Embarrassing", "Bozo", "Skill diff", "Not like this",
+  "Hold this L", "Sit", "Kinda gay", "Very gay", "Respawn diff", "Free loot?", "Down bad", "Ratio", "Cringe",
+  "Should've ran", "Paid respects", "Certified noob", "Mid", "Natural selection", "Thoughts and prayers",
+}
+-- (1.6.4) reactions no longer offered (kept above so old reactions still show their text)
+ns.REACTIONS_DEAD_RETIRED = {
+  ["Rest easy"] = true, ["Gone too soon"] = true, ["Spirit buddy"] = true, ["Floor is cozy"] = true,
+  ["Chalk outline"] = true, ["Dirt nap"] = true, ["Ripperoni"] = true,
+  ["Huh?"] = true, ["Smooth"] = true, ["Durability!"] = true, ["Carry harder"] = true, ["Avenge me!"] = true, ["Fall damage?"] = true,
+}
+-- (1.6.4) how often a reaction comes up (1 = normal): the gang's favourites show up in most popups
+ns.REACTION_WEIGHT = {
+  ["Gay"] = 9, ["F"] = 9, ["Deserved"] = 9,
+  ["Kinda gay"] = 3, ["Very gay"] = 3, ["Skill issue"] = 3, ["Hahaha!"] = 2, ["L"] = 3, ["Get rekt"] = 2,
+  ["Imagine dying"] = 2, ["Uninstall"] = 2, ["Bozo"] = 2, ["Noob!"] = 2, ["KEKW"] = 2,
 }
 ns.REACTIONS_DEAD_TAG = {
   "laugh", "", "laugh", "f", "laugh", "laugh", "laugh", "laugh", "laugh", "", "", "f", "", "laugh", "laugh", "", "", "", "", "laugh", "laugh", "laugh", "", "laugh", "f", "f", "", "", "laugh", "laugh", "", "laugh", "laugh", "f", "f", "f", "", "", "laugh", "", "laugh", "laugh", "", "", "f", "laugh", "", "laugh", "laugh", "laugh",
   "laugh", "laugh", "f", "f", "",
+  -- (1.6.4)
+  "laugh", "laugh", "laugh", "laugh", "laugh", "laugh", "laugh", "laugh", "f",
+  "laugh", "laugh", "laugh", "laugh", "laugh", "laugh", "laugh", "laugh", "laugh",
+  "laugh", "f", "laugh", "laugh", "laugh", "f",
 }
 ns.REACTIONS_ACH = {
   "Grats!", "GZ!", "Impressive!", "Gay", "Nice!", "Tryhard", "Achiever", "Collector", "Big brain", "Completionist", "Sweaty", "Nerd!", "Clean!", "Legend", "Respect", "W", "Noted", "Pog", "Poggers", "Insane", "Show-off", "Ok, flex", "Hall of fame", "Wow", "Shiny!", "Stonks", "Goals", "Unreal", "Iconic", "Earned", "Big W", "GG", "Well played", "Chad move", "Neat", "Wholesome", "Trophy hunter", "Slay", "Proud", "Bravo!", "Mesterlig", "Konge!", "Rått!", "Nais!", "Sheesh!", "Gratz!", "Sick!", "Gamer", "Flawless", "Main char",
@@ -895,17 +915,29 @@ function ns.ReactionList(item)
   return ns.REACTIONS
 end
 
--- n random, distinct indexes into the pool for this event
+-- n random, distinct indexes into the pool for this event. (1.6.4) weighted: the favourites
+-- (REACTION_WEIGHT) come up more often, retired ones not at all
 function ns.PickReactions(item, n)
   local list = ns.ReactionList(item)
-  local idx = {}
-  for i = 1, #list do idx[i] = i end
-  for i = #idx, 2, -1 do
-    local j = math.random(i)
-    idx[i], idx[j] = idx[j], idx[i]
+  local retired = (list == ns.REACTIONS_DEAD) and ns.REACTIONS_DEAD_RETIRED or {}
+  local pool = {}
+  for i, t in ipairs(list) do
+    if not retired[t] then pool[#pool + 1] = { i = i, w = ns.REACTION_WEIGHT[t] or 1 } end
   end
   local out = {}
-  for i = 1, math.min(n or 4, #idx) do out[i] = idx[i] end
+  for _ = 1, math.min(n or 4, #pool) do
+    local total = 0
+    for _, p in ipairs(pool) do total = total + p.w end
+    local r = math.random() * total
+    for k, p in ipairs(pool) do
+      r = r - p.w
+      if r <= 0 or k == #pool then
+        out[#out + 1] = p.i
+        table.remove(pool, k)
+        break
+      end
+    end
+  end
   return out
 end
 
