@@ -367,6 +367,10 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
   local pat = "^" .. fmt:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
   local name = msg:match(pat)
   if not name then return end
+  X.OnReset(name)
+end)
+-- (1.6.4) a reset: yours (the game's message) or your group's (a Chillan friend's reset, sent to the group)
+function X.OnReset(name)
   -- (1.6.0) remember the reset: a run saved before it (a /reload outside) is never carried on
   ns.db.resetAt = ns.db.resetAt or {}
   ns.db.resetAt[name] = ns.Now()
@@ -385,7 +389,7 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
       end
     end
   end
-end)
+end
 
 -- (1.5.8) a reset dungeon is a new copy of it. The game doesn't always say "has been reset" (only to
 -- the one who reset it, and not at all when a copy times out), but every creature's GUID carries the

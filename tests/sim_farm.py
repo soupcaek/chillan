@@ -169,6 +169,18 @@ check("the run's end: one farm line with bosses and gold", ev.startswith("FARMRU
 L.execute(F + ':Stop(true)')
 L.execute('FEEDN = #ADDON_NS.db.feed ADDON_NS.Tracker:Event("LOOT", 9379, 3)')
 check("out of farm mode: drops go to the feed again", L.eval('#ADDON_NS.db.feed') == L.eval('FEEDN') + 1)
+# (1.6.4) the resets tooltip lists the copies this hour; a group member's reset counts for you too
+L.execute('ADDON_NS.db.farm.entries = { { t = time() - 1500, n = "Dire Maul" }, { t = time() - 300, n = "Zul\'Farrak" } } ADDON_NS.db.farm.live = { ["Zul\'Farrak"] = { at = time() - 300 } }')
+L.execute('TIPL = {} local o = GameTooltip.AddDoubleLine GameTooltip.AddDoubleLine = function(self, a, b, ...) TIPL[#TIPL+1] = a .. "=" .. b end ADDON_NS.Farm.LockTooltip(UIParent)')
+tl = list(L.eval('TIPL').values())
+print("  tip:", tl)
+check("the tooltip lists the copies, newest first", any("Zul'Farrak" in x for x in tl) and any("Dire Maul" in x for x in tl) and [x for x in tl if "frees " in x and ":" in x.split("=")[0]][-1].find("Dire Maul") > 0)
+L.execute('ADDON_NS.Comm.handlers["RST"]({ "Zul\'Farrak", "otherpid" }, "Adee-Realm")')
+check("a group member's reset: next time in is a new copy", L.eval('ADDON_NS.db.farm.live["Zul\'Farrak"]') is None)
+L.execute('IsInGroup = function() return true end SCOPE = nil ADDON_NS.Comm.SendScope = function(self, msg, scope) SCOPE = scope .. ":" .. msg end')
+L.execute('FIRE("CHAT_MSG_SYSTEM", "Dire Maul has been reset.")')
+check("your reset is told to the group (%s)" % L.eval('SCOPE'), (L.eval('SCOPE') or "").startswith("PARTY:") and "RST" in L.eval('SCOPE'))
+L.execute('IsInGroup = function() return false end')
 # once after the update: rebuilt from the runs of the last hour
 L.execute('ADDON_NS.db.farm.lockV = nil ADDON_NS.db.farm.entries = { { t = time() - 100, n = "x", r = true }, { t = time() - 50, n = "x", r = true }, { t = time() - 4000, n = "old" } }')
 L.execute('ADDON_NS.db.runs = { { name = "Zul\'Farrak", start = time() - 3000 }, { name = "Zul\'Farrak", start = time() - 2000 }, { name = "Zul\'Farrak", start = time() - 9000 } } ADDON_NS.db.curRun = { name = "Zul\'Farrak", start = time() - 600 }')

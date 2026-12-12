@@ -285,8 +285,28 @@ ns:On("CHAT_MSG_SYSTEM", function(msg)
     end
   end
   local name = msg:match(resetPat)
-  if name then F.NoteReset(name) return end
+  if name then
+    F.NoteReset(name)
+    F.ShareReset(name)
+    return
+  end
   for _, c in ipairs(capTexts) do if msg == c then F.NoteCapHit() return end end
+end)
+-- (1.6.4) only the one who resets sees the game's message: tell the group, so every Chillan in it knows
+-- the next time in is a new copy (Naowh's tracker does the same for Nova users)
+function F.ShareReset(name)
+  if not (IsInGroup and IsInGroup()) or not ns.Comm then return end
+  local scope = (IsInRaid and IsInRaid()) and "RAID" or "PARTY"
+  pcall(ns.Comm.SendScope, ns.Comm, ns.Comm:Build("RST", name, ns.pid), scope, 1)
+end
+C_Timer.After(0, function()
+  if not (ns.Comm and ns.Comm.Handle) then return end
+  ns.Comm:Handle("RST", function(f)
+    local name, pid = f[1], f[2]
+    if type(name) ~= "string" or name == "" or pid == ns.pid then return end
+    F.NoteReset(name)
+    if ns.Extras and ns.Extras.OnReset then pcall(ns.Extras.OnReset, name) end
+  end)
 end)
 -- the same message can come as a red error line
 ns:On("UI_ERROR_MESSAGE", function(_, msg)
@@ -403,15 +423,45 @@ function F.Tooltip(owner)
   end
   GameTooltip:Show()
 end
+-- (1.6.4) the run that went with a copy (started within two minutes of going in)
+local function runFor(e)
+  local best
+  local function try(r)
+    if type(r) == "table" and r.name == e.n and r.start and math.abs(r.start - e.t) < 120 then best = r end
+  end
+  for _, r in ipairs(ns.db.runs or {}) do try(r) end
+  try(ns.db.curRun)
+  local cur = ns.Extras and ns.Extras.CurrentRun and ns.Extras:CurrentRun()
+  try(cur)
+  return best
+end
 function F.LockTooltip(owner)
   local L = F.Lockouts()
   GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
   GameTooltip:AddLine("Instance resets", 1, 1, 1)
   GameTooltip:AddDoubleLine("This hour", L.hour .. " / " .. F.HOUR_CAP, 0.75, 0.78, 0.82, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Last 24 hours", tostring(L.day), 0.75, 0.78, 0.82, 1, 1, 1)
   if L.oldest then
     GameTooltip:AddDoubleLine(L.hour >= F.HOUR_CAP and "Next free in" or "Oldest frees in", ns.RaidMode.mmss(L.oldest), 0.75, 0.78, 0.82, 1, 1, 1)
   end
+  -- (1.6.4) the copies this hour, newest first: when you went in, where, how the run went, when it frees
+  local t = time()
+  local list = {}
+  for _, e in ipairs(ns.db.farm and ns.db.farm.entries or {}) do
+    if t - e.t < 3600 then list[#list + 1] = e end
+  end
+  table.sort(list, function(a, b) return a.t > b.t end)
+  if #list > 0 then GameTooltip:AddLine(" ") end
+  for _, e in ipairs(list) do
+    local where = e.guess and "(a copy the game counted)" or tostring(e.n or "?")
+    local r = not e.guess and runFor(e)
+    local bits = {}
+    if r and (r.bosses or 0) > 0 then bits[#bits + 1] = ns.Plural(r.bosses, "boss", "bosses") end
+    if r and r.dur then bits[#bits + 1] = math.floor(r.dur / 60) .. "m" end
+    local left = date("%H:%M", e.t) .. "  " .. where .. (#bits > 0 and ("  |cff78808A" .. table.concat(bits, " · ") .. "|r") or "")
+    GameTooltip:AddDoubleLine(left, "frees " .. ns.RaidMode.mmss(e.t + 3600 - t), 0.92, 0.92, 0.96, 0.6, 0.63, 0.66)
+  end
+  local earlier = L.day - L.hour
+  if earlier > 0 then GameTooltip:AddLine(earlier .. " more earlier today", 0.52, 0.55, 0.57) end
   GameTooltip:Show()
 end
 
