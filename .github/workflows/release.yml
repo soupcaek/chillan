@@ -93,8 +93,17 @@ jobs:
             --verify-tag --draft
           # the Forever file without ".zip" in its name, marked as a zip so WowUp accepts it; the release
           # stays a draft until it's there, so WowUp never sees a release.json pointing at a missing file
-          RID=$(gh api "repos/${{ github.repository }}/releases" --jq ".[] | select(.tag_name == \"${TAG}\") | .id" | head -1)
+          # (1.6.11) the new draft can take a moment to show in the list: look again until it's there,
+          # and check the file arrived (1.6.11's first build went out without it)
+          RID=""
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            RID=$(gh api "repos/${{ github.repository }}/releases" --jq ".[] | select(.tag_name == \"${TAG}\") | .id" | head -1)
+            [ -n "$RID" ] && break
+            sleep 3
+          done
+          test -n "$RID"
           curl -sSf -X POST -H "Authorization: Bearer ${GH_TOKEN}" -H "Content-Type: application/zip" \
             --data-binary @".release/Chillan-${TAG}-forever.zip" \
             "https://uploads.github.com/repos/${{ github.repository }}/releases/${RID}/assets?name=v${TAG}" > /dev/null
+          gh api "repos/${{ github.repository }}/releases/${RID}/assets" --jq '.[].name' | grep -qx "v${TAG}"
           gh release edit "$TAG" --draft=false --latest
