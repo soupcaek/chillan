@@ -145,6 +145,7 @@ ns:On("PLAYER_MONEY", function()
   F.money = m
   local s = F.Cur()
   if not s or s.paused or not before then return end
+  if F.InTown() then return end
   local delta = m - before
   if delta <= 0 then return end
   local src = ns.Pulse and ns.Pulse.GoldSource and ns.Pulse.GoldSource(delta) or "other in"
@@ -154,6 +155,12 @@ ns:On("PLAYER_MONEY", function()
   ns:Fire("PULSE")
 end)
 ns:On("PLAYER_LOGIN", function() F.money = myMoney() end)
+-- (1.6.10) in town: trading (auction house, mail, vendor, trade, bank) or resting in a city or inn
+function F.InTown()
+  if ns.Pulse and ns.Pulse.Trading and ns.Pulse.Trading() then return true end
+  local ok, r = pcall(IsResting)
+  return ok and r and true or false
+end
 
 local lootPats
 local function buildLoot()
@@ -177,6 +184,8 @@ end
 ns:On("CHAT_MSG_LOOT", function(msg)
   local s = F.Cur()
   if not s or s.paused then return end
+  -- (1.6.10) an auction house buy, a trade, mail or a vendor isn't farming
+  if F.InTown() then return end
   local link, n = F.ParseLoot(msg)
   if not link then return end
   local P = ns.Pulse
@@ -223,9 +232,14 @@ local HOUR = 3600
 -- (1.6.6) a copy's hour runs from when you LEFT it (or last left it, after going back in), not from
 -- when you went in: Henrik's ZF copies freed a run's length later than Chillan and Naowh said. While
 -- you're inside, it can't free.
+-- (1.6.10) and a little sooner than that: from Henrik's runs the game freed copies up to a minute or
+-- two before Chillan's hour was up. Every time you get into a copy while Chillan still counted 5, it
+-- learns by how much (d.early, up to 3 min); a "too many instances" makes it careful again.
 function F.FreeAt(e, t)
   if e.inn then return (t or time()) + HOUR end
-  return (e.out or e.t) + HOUR
+  if e.freed then return e.freed end
+  local d = ns.db and ns.db.farm
+  return (e.out or e.t) + HOUR - ((d and d.early) or 0)
 end
 -- the newest entry for a copy
 local function entryOf(d, name)
@@ -266,6 +280,26 @@ function F.NoteEntry(name, at)
     return false
   end
   leaveAll(d, t)
+  -- (1.6.10) let in while Chillan still counted every slot taken: the soonest-freeing copy was free
+  -- already. It goes, and Chillan learns how early the game is.
+  if not at then
+    local busy, soon = 0, nil
+    for _, e in ipairs(d.entries) do
+      if F.FreeAt(e, t) > t then
+        busy = busy + 1
+        if not e.inn and (not soon or F.FreeAt(e, t) < F.FreeAt(soon, t)) then soon = e end
+      end
+    end
+    if busy >= F.HOUR_CAP and soon then
+      if soon.guess then
+        for i = #d.entries, 1, -1 do if d.entries[i] == soon then table.remove(d.entries, i) end end
+      else
+        local early = F.FreeAt(soon, t) - t
+        d.early = math.min(180, math.max(d.early or 0, math.floor(early + 10)))
+        soon.freed = t
+      end
+    end
+  end
   d.live[name] = { at = t }
   -- a guess (see NoteCapHit) gives way to a real copy once we'd be over the cap
   if F.Lockouts().hour >= F.HOUR_CAP then
@@ -302,6 +336,8 @@ function F.NoteCapHit()
     if F.FreeAt(e, t) > t and (not newest or e.t > newest) then newest, out = e.t, (e.inn and t or e.out) end
   end
   newest = newest or t
+  -- (1.6.10) Chillan thought a slot was free and the game said no: it had learnt too much
+  if d.early and d.early > 0 then d.early = math.floor(d.early / 2) end
   -- (1.6.7) the usual reason is a copy freeing later than Chillan worked out, not a copy it missed: the
   -- stand-in frees in 10 minutes (if the game still says no then, it's added again), and going into
   -- a new copy proves a slot was free and drops it
@@ -349,13 +385,22 @@ ns:On("UI_ERROR_MESSAGE", function(_, msg)
   if type(msg) == "string" and not ns.isSecret(msg) and msg:find("too many instances") then F.NoteCapHit() end
 end)
 -- going in: a dungeon or raid, not a /reload or login inside
+-- (1.6.10) you leave a copy when its loading screen starts, not when the next place has loaded
+ns:On("LOADING_SCREEN_ENABLED", function()
+  local ok, inI, kind = pcall(IsInInstance)
+  if ok and inI and (kind == "party" or kind == "raid") then F.loadOut = time() end
+end)
 ns:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
   if not ns.db then return end
   local ok, inI, kind = pcall(IsInInstance)
   local d = db()
   if not (ok and inI and (kind == "party" or kind == "raid")) then
     -- out in the world: every copy you were in starts its hour now
-    if not (isLogin or isReload) then leaveAll(d, time()) end
+    if not (isLogin or isReload) then
+      local t = time()
+      leaveAll(d, (F.loadOut and t - F.loadOut < 120) and F.loadOut or t)
+    end
+    F.loadOut = nil
     return
   end
   local okN, name = pcall(GetInstanceInfo)

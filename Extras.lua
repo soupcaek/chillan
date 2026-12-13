@@ -220,8 +220,8 @@ local function finishRun()
     local ok, rec = pcall(ns.Ledger.FromOwn, ns.Ledger, r)
     if ok and rec then pcall(ns.Ledger.Share, ns.Ledger, rec) end
   end
-  -- the card, if the last boss didn't already show it
-  if not r.cardShown then
+  -- the card, if the last boss didn't already show it (none in farm mode)
+  if not r.cardShown and not (ns.Farm and ns.Farm.On and ns.Farm.On()) then
     local sum = X:RunSummary(r)
     if sum then ns:Fire("RUN_CARD", sum) end
   end
@@ -606,7 +606,9 @@ function X:BossDown(name, secs, how, fightDeaths)
   end
   -- last boss down: the run card
   local n, total = ns.Bosses:Count(run.name, run.killed)
-  if total and n >= total and not run.cardShown then
+  -- (1.6.10) farm mode: a full clear is just a run like the others, posted at the reset (one farm line)
+  local farming = ns.Farm and ns.Farm.On and ns.Farm.On()
+  if total and n >= total and not run.cardShown and not farming then
     run.cardShown = true
     run.endAt = ns.Now()
     local sum = X:RunSummary(run)

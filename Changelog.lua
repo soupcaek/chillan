@@ -2,6 +2,10 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.10", date = "13.12", items = {
+    "Farm mode: nothing counts as farmed while the auction house, mail, a vendor, a trade or the bank is open, or while you're resting in a city or inn",
+    "Farm mode: a full clear no longer posts the run (and shows the run card) at the last boss; like any other run, it goes into the farm line at the reset",
+    "Instance resets: a copy's hour now runs from the moment its loading screen starts, and when the game lets you in while Chillan still counted 5, Chillan learns how early the game frees copies (up to 3 min) and counts that in from then on. A \"too many instances\" makes it careful again" } },
   { v = "1.6.9", date = "12.12", items = {
     "Speed chart: levels that can't be right (a gap in someone's history showing as one level taking 30+ hours, or several taking minutes) are left out, judged against the gang's time for that level. The line above the chart says how many",
     "Item Tracker: Check prices asks right away, ahead of prices being warmed in the background, and the button counts them off (Checking … 1 / 3); rows say checking … / in line …. Clicking a row checks that item first",

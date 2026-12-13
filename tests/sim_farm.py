@@ -188,6 +188,32 @@ L.execute('ADDON_NS.db.farm.lockV = nil ADDON_NS.db.farm.entries = { { t = time(
 L.execute('ADDON_NS.db.runs = { { name = "Zul\'Farrak", start = time() - 3000 }, { name = "Zul\'Farrak", start = time() - 2000 }, { name = "Zul\'Farrak", start = time() - 9000 } } ADDON_NS.db.curRun = { name = "Zul\'Farrak", start = time() - 600 }')
 L.execute('FIRE("PLAYER_LOGIN")'); run(2)
 check("rebuilt from the runs: 3 this hour (%s)" % hour(), hour() == 3 and L.eval('ADDON_NS.db.farm.lockV') == 2)
+
+# (1.6.10) in town nothing is farmed; the loading screen is when you leave; the game freeing early is learnt
+if not L.eval(F + '.On()'): L.execute('SlashCmdList["CHILLAN"]("farm")'); run(2)
+L.execute('IsInInstance = function() return false, "none" end')
+g0 = L.eval(F + '.Gold()')
+L.execute('FIRE("AUCTION_HOUSE_SHOW")'); L.execute('FIRE("CHAT_MSG_LOOT", "You receive item: |cff1eff00|Hitem:14256::::::::60:::::|h[Felcloth]|h|rx20.")')
+L.execute('FIRE("AUCTION_HOUSE_CLOSED")'); run(5)
+L.execute('IsResting = function() return true end FIRE("CHAT_MSG_MONEY", "x") MOCK_ME.money = MOCK_ME.money + 50000 FIRE("PLAYER_MONEY")')
+L.execute('IsResting = function() return false end')
+check("an AH buy and money in town aren't farmed (%s -> %s)" % (g0, L.eval(F + '.Gold()')), L.eval(F + '.Gold()') == g0)
+L.execute('ADDON_NS.db.farm.entries = {} ADDON_NS.db.farm.live = {} ADDON_NS.db.farm.early = nil')
+t0 = L.eval('time()')
+for i in range(5):
+    enter(); L.execute('NOW = NOW + 500'); L.execute('FIRE("LOADING_SCREEN_ENABLED")'); L.execute('NOW = NOW + 20'); leave(); reset(); L.execute('NOW = NOW + 80')
+out1 = L.eval('ADDON_NS.db.farm.entries[1].out') - t0
+check("left when the loading screen started (%ss after going in)" % out1, 500 <= out1 <= 506)
+check("5 copies: 5/5", hour() == 5)
+# the game lets you in 40 s before Chillan's hour is up
+L.execute('NOW = %d' % (L.eval('ADDON_NS.db.farm.entries[1].out') + 3600 - 40))
+check("still 5/5 just before", hour() == 5)
+enter()
+check("let in early: 5/5, not 6/5 (%s), learnt %ss" % (hour(), L.eval('ADDON_NS.db.farm.early')), hour() == 5 and 40 <= (L.eval('ADDON_NS.db.farm.early') or 0) <= 60)
+check("and the next copy frees that much sooner", abs(L.eval(F + '.FreeAt(ADDON_NS.db.farm.entries[2], 0)') - (L.eval('ADDON_NS.db.farm.entries[2].out') + 3600 - L.eval('ADDON_NS.db.farm.early'))) < 1)
+L.execute('NOW = %d' % (L.eval(F + '.FreeAt(ADDON_NS.db.farm.entries[2], 0)') + 1))
+L.execute(F + '.NoteCapHit()')
+check("'too many' halves what was learnt (%s)" % L.eval('ADDON_NS.db.farm.early'), (L.eval('ADDON_NS.db.farm.early') or 0) <= 30)
 errs = list(G.ERRORS.values()) if hasattr(G, "ERRORS") else []
 check("no errors " + str(errs[:3]), not errs)
 print("FAILS:", fails) if fails else print("OK farm")

@@ -1427,6 +1427,7 @@ for _, pair in ipairs({
   { "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ah" }, { "TRADE_SHOW", "TRADE_CLOSED", "trade" },
   { "TAXIMAP_OPENED", "TAXIMAP_CLOSED", "flight" }, { "TRAINER_SHOW", "TRAINER_CLOSED", "trainer" },
   { "QUEST_COMPLETE", "QUEST_FINISHED", "quest" }, { "LOOT_OPENED", "LOOT_CLOSED", "loot" },
+  { "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "bank" },
 }) do
   ns:On(pair[1], function() open[pair[3]] = GetTime() end)
   -- closing: keep it a moment (the money arrives a little after the window closes)
@@ -1446,6 +1447,10 @@ local function isOpen(key)
   return GetTime() + t < 3
 end
 local function fresh(key, sec) return recent[key] and GetTime() - recent[key] < (sec or 3) end
+-- (1.6.10) buying, selling, trading, mail or bank open (or just closed): what comes in isn't farmed
+function P.Trading()
+  for _, k in ipairs({ "ah", "mail", "vendor", "trade", "bank" }) do if isOpen(k) then return k end end
+end
 -- the auction house's own mail: "Auction successful" (MarketAH marks it when it reads invoices)
 function P.GoldSource(delta)
   if fresh("repair", 2) and delta < 0 then return "repair" end
