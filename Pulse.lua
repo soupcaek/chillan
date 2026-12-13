@@ -1443,14 +1443,21 @@ end
 local function isOpen(key)
   local t = open[key]
   if not t then return false end
+  -- (1.6.11) a "closed" that never came: not open after 5 minutes (loot and quest windows: 1)
+  if t > 0 and GetTime() - t > ((key == "loot" or key == "quest") and 60 or 300) then open[key] = nil return false end
   if t > 0 then return true end
   return GetTime() + t < 3
 end
 local function fresh(key, sec) return recent[key] and GetTime() - recent[key] < (sec or 3) end
 -- (1.6.10) buying, selling, trading, mail or bank open (or just closed): what comes in isn't farmed
+-- (1.6.11) a window whose "closed" never came (the game doesn't always send one) doesn't count after
+-- 5 minutes, and none is open after a loading screen
 function P.Trading()
-  for _, k in ipairs({ "ah", "mail", "vendor", "trade", "bank" }) do if isOpen(k) then return k end end
+  for _, k in ipairs({ "ah", "mail", "vendor", "trade", "bank" }) do
+    if isOpen(k) then return k end
+  end
 end
+ns:On("PLAYER_ENTERING_WORLD", function() for _, k in ipairs({ "ah", "mail", "vendor", "trade", "bank" }) do open[k] = nil end end)
 -- the auction house's own mail: "Auction successful" (MarketAH marks it when it reads invoices)
 function P.GoldSource(delta)
   if fresh("repair", 2) and delta < 0 then return "repair" end

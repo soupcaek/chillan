@@ -2,6 +2,8 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.11", date = "13.12", items = {
+    "Fixed: farm mode could stop counting gold and items (1.6.10) when the game never said a mailbox, auction house, vendor or bank window had closed. A loading screen now closes them all, one left open is forgotten after 5 minutes, and inside a dungeon looting always counts" } },
   { v = "1.6.10", date = "13.12", items = {
     "Farm mode: nothing counts as farmed while the auction house, mail, a vendor, a trade or the bank is open, or while you're resting in a city or inn",
     "Farm mode: a full clear no longer posts the run (and shows the run card) at the last boss; like any other run, it goes into the farm line at the reset",

@@ -157,6 +157,12 @@ end)
 ns:On("PLAYER_LOGIN", function() F.money = myMoney() end)
 -- (1.6.10) in town: trading (auction house, mail, vendor, trade, bank) or resting in a city or inn
 function F.InTown()
+  -- (1.6.11) inside a dungeon you're never in town (only a trade or vendor actually open there counts)
+  local okI, inI = pcall(IsInInstance)
+  if okI and inI then
+    local k = ns.Pulse and ns.Pulse.Trading and ns.Pulse.Trading()
+    return (k == "trade" or k == "vendor") and (TradeFrame and TradeFrame:IsShown() or MerchantFrame and MerchantFrame:IsShown()) and true or false
+  end
   if ns.Pulse and ns.Pulse.Trading and ns.Pulse.Trading() then return true end
   local ok, r = pcall(IsResting)
   return ok and r and true or false
