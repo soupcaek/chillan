@@ -2,6 +2,8 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.13", date = "16.12", items = {
+    "Shopping lists: a Buy again button starts the list over (the full amount, whatever is already in your bags), so you don't have to delete and add the items again. Count my bags undoes it" } },
   { v = "1.6.12", date = "13.12", items = {
     "Fixed: farm mode could stop counting gold and items (1.6.10) when the game never said a mailbox, auction house, vendor or bank window had closed. A loading screen now closes them all, one left open is forgotten after 5 minutes, and inside a dungeon looting always counts" } },
   { v = "1.6.10", date = "13.12", items = {

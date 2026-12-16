@@ -400,10 +400,34 @@ function SL.NoteBought(list, id, qty)
   end
 end
 
+-- (1.6.13) "Buy again": the list starts over. What's in your bags and bank right now doesn't count, only
+-- what you get from here on (it.base is what you had at the click; using some up lowers it). "Count my
+-- bags" goes back to counting everything.
+function SL.BuyAgain(list)
+  for _, it in ipairs(list and list.items or {}) do
+    it.base = have(it.id)
+    it.pend, it.pendBase, it.pendAt = nil, nil, nil
+  end
+  list.again = true
+end
+function SL.CountBags(list)
+  for _, it in ipairs(list and list.items or {}) do it.base = nil end
+  list.again = nil
+end
+local function owned(it)
+  local n = have(it.id)
+  if it.base then
+    if n < it.base then it.base = n end
+    n = n - it.base
+  end
+  return n
+end
+SL.Owned = owned
+
 function SL.Row(list, it)
   local need = it.need or (it.n * (list.recipe and (list.crafts or 1) or 1))
   local mail = SL.Pending(it)
-  local got = have(it.id) + mail
+  local got = owned(it) + mail
   local buy = math.max(0, need - got)
   local req = AH.ShopReq({ id = it.id })
   local L = AH.Listing(req.key)

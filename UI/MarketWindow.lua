@@ -1946,6 +1946,14 @@ function W:BuildShopping(p)
   S.check = button(body, 110, 28, "Refresh prices", "mkSec", function() local l = SL.Cur() if l then SL.Check(l, function() W:DrawShopping() end, true) end end)
   S.check:SetPoint("RIGHT", S.buySel, "LEFT", -8, 0)
   S.check.tooltip = "Prices come live from the auction house while it's open; this asks again now."
+  -- (1.6.13) start the list over without deleting and adding everything again
+  S.again = button(body, 110, 28, "Buy again", "mkSec", function()
+    local l = SL.Cur()
+    if not l then return end
+    if l.again then SL.CountBags(l) else SL.BuyAgain(l) end
+    W:DrawShopping()
+  end)
+  S.again:SetPoint("RIGHT", S.check, "LEFT", -8, 0)
   -- what the next click buys: its own line, the whole width
   S.next = UI.Text(body, 12, nil, C.muted)
   S.next:SetPoint("BOTTOMLEFT", 2, 40)
@@ -2125,7 +2133,7 @@ function W:DrawShopping()
     S.rows:SetData({})
     for _, t in ipairs(S.tot) do t.v:SetText("") t.k:SetText("") end
     S.next:SetText("")
-    S.buyAll:SetEnabled(false) S.buySel:SetEnabled(false) S.check:SetEnabled(false)
+    S.buyAll:SetEnabled(false) S.buySel:SetEnabled(false) S.check:SetEnabled(false) S.again:SetEnabled(false)
     return
   end
   S.listP:SetTitle(l.name)
@@ -2168,6 +2176,10 @@ function W:DrawShopping()
   S.buyAll:SetEnabled(can and (t.n > 0 or state == "quoted"))
   S.buySel:SetEnabled(can and (t.sel > 0 or state == "quoted"))
   S.check:SetEnabled(AH.open and #l.items > 0)
+  S.again:SetEnabled(#l.items > 0)
+  S.again:SetLabel(l.again and "Count my bags" or "Buy again")
+  S.again.tooltip = l.again and "Count what's in your bags and bank again (as before \"Buy again\")."
+    or "Start the list over: buy the full amount again, whatever is already in your bags and bank."
 end
 
 ---------------------------------------------------------------------------
