@@ -2,6 +2,8 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.16", date = "18.12", items = {
+    "Boss and rare faces: the extra tooltip over the boss card is gone (the card shows alone again; clicking still targets and skulls)" } },
   { v = "1.6.15", date = "18.12", items = {
     "New Raids tab (next to Dungeons): This week shows who in the gang is saved to which raid and when it resets (every Chillan shares its own lockouts), this week's raid nights, the loot and the records. Raid nights, Records and Loot go through everything",
     "Raids: two raids of the gang in the same place at the same time are two feed lines again. A raid's boss lines carry its lockout, and a line that names its group doesn't take in someone who isn't in it. Before, both raids' kills ran together into one line stuck at 12 / 16",

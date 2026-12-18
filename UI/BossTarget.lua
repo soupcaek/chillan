@@ -45,13 +45,9 @@ local function button(p)
     local q = self.port
     if q and q:IsVisible() and q.boss then
       BS:ShowCard(q, q.boss, nil)
-      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-      GameTooltip:AddLine("Click: target " .. q.boss.name .. " and mark it with a skull", 0.85, 0.87, 0.9)
-      if not near[q.boss.name] then GameTooltip:AddLine("Only works when it's near you", 0.6, 0.63, 0.66) end
-      GameTooltip:Show()
     end
   end)
-  b:SetScript("OnLeave", function() BS:HideCard(true) GameTooltip:Hide() end)
+  b:SetScript("OnLeave", function() BS:HideCard(true) end)
   btns[p] = b
   return b
 end
