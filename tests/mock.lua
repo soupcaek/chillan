@@ -20,6 +20,10 @@ function methods:CreateLine() return newObj("Line", self) end
 function methods:GetParent() return self._parent end
 function methods:GetVerticalScroll() return 0 end
 function methods:GetBottom() return 300 end
+function methods:GetLeft() return 200 end
+function methods:GetRight() return 200 + (self._w or 0) end
+function methods:SetAttribute(k, v) self._attr = self._attr or {} self._attr[k] = v end
+function methods:GetAttribute(k) return self._attr and self._attr[k] end
 function UnitXP() return 12000 end
 function UnitXPMax() return 45000 end
 function GetXPExhaustion() return 8000 end
@@ -69,8 +73,9 @@ objMT.__index = function(t, k)
   return nil
 end
 
-function CreateFrame(kind, name, parent)
+function CreateFrame(kind, name, parent, template)
   local o = newObj(kind, parent)
+  o._template = template
   if name then _G[name] = o end
   return o
 end

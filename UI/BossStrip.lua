@@ -56,6 +56,8 @@ local function newPort(f)
   p.tick.t:SetText("✓")
   p:SetScript("OnEnter", function(self) if self.boss then BS:ShowCard(self, self.boss, nil) end end)
   p:SetScript("OnLeave", function() BS:HideCard(true) end)
+  -- (1.6.14) click to target and skull it
+  if ns.BossTarget then ns.BossTarget.Register(p) end
   return p
 end
 

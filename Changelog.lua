@@ -2,6 +2,9 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.14", date = "18.12", items = {
+    "Dungeon and farm cards: click a boss or rare face to target it and put a skull on it. If it isn't near you nothing is marked and you keep your target",
+    "A rare's face pulses while its nameplate is on screen, so you know a click will reach it" } },
   { v = "1.6.13", date = "16.12", items = {
     "Shopping lists: a Buy again button starts the list over (the full amount, whatever is already in your bags), so you don't have to delete and add the items again. Count my bags undoes it" } },
   { v = "1.6.12", date = "13.12", items = {
