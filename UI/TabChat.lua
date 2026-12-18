@@ -211,7 +211,7 @@ local function linePids(x)
   local out = {}
   if x.kind == "BOSS" then
     local field = select(4, tostring(x.d or ""):match("^([^:]*):?([^:]*):?([^:]*):?(.*)$"))
-    for pid in tostring(field or ""):gmatch("[^,]+") do out[pid] = true end
+    for pid in tostring(field or ""):gmatch("[^,]+") do if pid:sub(1, 1) ~= "#" then out[pid] = true end end
   elseif x.kind == "DUNGEON" then
     for pid in tostring((tostring(x.d or ""):match("|(.*)$")) or ""):gmatch("[^,]+") do out[pid] = true end
   end
@@ -219,11 +219,41 @@ local function linePids(x)
 end
 -- two members' segments are one group: the same boss down within 90 s, one names the other, or the
 -- same run ending within 5 minutes with the same number of bosses (when one side posted no bosses)
+-- (1.6.15) a raid boss line's lockout ID ("#id" among the names)
+local function lockOf(x)
+  if x.kind ~= "BOSS" then return nil end
+  return (tostring(x.d or ""):match("#(%w+)"))
+end
+-- (1.6.15) the gang a segment says was in its group (the poster and the names its lines carry), or
+-- nil when its lines never named anyone
+local function listed(seg)
+  local set, any = {}, false
+  for _, x in ipairs(seg) do
+    set[x.pid or ""] = true
+    -- (only a name besides the poster's own says anything: a list of just yourself may be a miss)
+    for pid in pairs(linePids(x)) do set[pid] = true if pid ~= x.pid then any = true end end
+  end
+  return any and set or nil
+end
 local function sameGroup(a, b)
   -- (1.5.8) one person's own segments are separate runs by construction (a boss again, a run end):
   -- never joined. A run's end lists its members, the poster too, which joined every run of the day
   -- into one "ZF 8/9" line.
   if a.key == b.key then return false end
+  -- (1.6.15) two raids of the gang in the same place: different lockouts are different raids, the
+  -- same lockout is the same raid
+  local la, lb
+  for _, x in ipairs(a) do la = la or lockOf(x) end
+  for _, y in ipairs(b) do lb = lb or lockOf(y) end
+  if la and lb then return la == lb end
+  -- (1.6.15) a segment that names its group, and the other's poster isn't in it: not the same group
+  -- (the same boss down within 90 s of each other happens when two raids clear side by side)
+  local sa, sb = listed(a), listed(b)
+  local pa, pb = a[1] and a[1].pid, b[1] and b[1].pid
+  if (sa and pb and not sa[pb]) or (sb and pa and not sb[pa]) then
+    -- unless one of them names the other
+    if not ((sa and sa[pb]) or (sb and sb[pa])) then return false end
+  end
   for _, x in ipairs(a) do
     for _, y in ipairs(b) do
       if x.kind == "BOSS" and y.kind == "BOSS" and tostring(x.b) == tostring(y.b) and math.abs((x.t or 0) - (y.t or 0)) <= 90 then return true end
@@ -329,7 +359,7 @@ end
 local function bossPids(x)
   local list = { x.pid }
   local field = select(4, tostring(x.d or ""):match("^([^:]*):?([^:]*):?([^:]*):?(.*)$"))
-  for pid in tostring(field or ""):gmatch("[^,]+") do list[#list + 1] = pid end
+  for pid in tostring(field or ""):gmatch("[^,]+") do if pid:sub(1, 1) ~= "#" then list[#list + 1] = pid end end
   return list
 end
 

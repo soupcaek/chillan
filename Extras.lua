@@ -123,11 +123,30 @@ local function gangInGroup()
     X.groupMem = { unpack(pids) }
     ns.db.groupMem = X.groupMem
   end
+  -- (1.6.15) the gang members whose Chillan we've heard on the party/raid channel lately are in this
+  -- group, names hidden or not (in a raid the game hides them, so each of you posted every boss)
+  if ns.Comm and ns.db.roster then
+    local t = ns.Now()
+    for _, r in pairs(ns.db.roster) do
+      if r.pid and r.party and t - r.party <= 180 and not seen[r.pid] then seen[r.pid] = true pids[#pids + 1] = r.pid end
+    end
+  end
   return pids
 end
-ns:On("GROUP_LEFT", function() X.groupMem = nil if ns.db then ns.db.groupMem = nil end end)
+ns:On("GROUP_LEFT", function() X.groupMem = nil if ns.db then ns.db.groupMem = nil
+  for _, r in pairs(ns.db.roster or {}) do r.party = nil end end end)
 ns:On("PLAYER_LOGIN", function() X.groupMem = ns.db and ns.db.groupMem or nil end)
 X.GangInGroup = gangInGroup
+
+-- (1.6.15) the lockout ID of a raid you're saved to, by its name
+function X.LockId(name)
+  if not (GetNumSavedInstances and GetSavedInstanceInfo) or type(name) ~= "string" then return nil end
+  local base = ns.Bosses and ns.Bosses.Split and ns.Bosses.Split(name) or name
+  for i = 1, (GetNumSavedInstances() or 0) do
+    local ok, nm, id, reset, _, locked = pcall(GetSavedInstanceInfo, i)
+    if ok and nm == base and id and not ns.isSecret(id) and (reset or 0) > 0 then return tostring(id) end
+  end
+end
 
 -- one of the gang in the group posts (the lowest id), so lines don't come twice
 local function iPost()
@@ -598,7 +617,12 @@ function X:BossDown(name, secs, how, fightDeaths)
     local others = {}
     for _, pid in ipairs(gangInGroup()) do if pid ~= ns.pid then others[#others + 1] = pid end end
     local r = run
+    -- (1.6.15) a raid's lockout ID, the same for everyone in that raid: two raids of the gang in the
+    -- same place at the same time stay two lines. Sent as "#id" among the names (older Chillans skip it).
+    if r.raid and RequestRaidInfo then pcall(RequestRaidInfo) end
     C_Timer.After(3, function()
+      local lock = r.raid and X.LockId(r.name)
+      if lock then others[#others + 1] = "#" .. lock end
       local t = r.killed[name]
       ns.Tracker:Event("BOSS", r.name or "", name, type(t) == "number" and t or 0,
         fightDeaths .. ":" .. tries .. ":" .. gangN .. ":" .. table.concat(others, ","))
