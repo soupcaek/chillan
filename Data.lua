@@ -1200,10 +1200,13 @@ Comm:Handle("PO", function(f)
   ns:MarkDirty()
 end)
 
-Comm:Handle("PV", function(f)
+-- (1.6.15) "PV" is also the PvP numbers' message (Pulse.lua), whose handler came last and took every
+-- poll vote: that one hands votes on to this
+function Data.PollVote(f)
   local poll = findPoll(f[1])
-  if poll and f[2] then poll.votes[f[2]] = num(f[3]) ns:MarkDirty() end
-end)
+  if poll and f[2] then poll.votes[f[2]] = num(f[3]) ns:MarkDirty() return true end
+end
+Comm:Handle("PV", function(f) Data.PollVote(f) end)
 
 ---------------------------------------------------------------------------
 -- Avtaler (f.eks. "Scarlet Monastery torsdag 20:00")

@@ -1402,6 +1402,8 @@ function P.AskPvP()
   if ns.Comm then ns.Comm:Broadcast(ns.Comm:Build("PVQ"), 3) end
 end
 ns.Comm:Handle("PV", function(f, sender)
+  -- (1.6.15) a poll vote (poll id, voter, choice) shares the name: to the polls
+  if f[3] and not tostring(f[2] or ""):find(":", 1, true) and ns.Data and ns.Data.PollVote and ns.Data.PollVote(f) then return end
   if ns.Comm:IsMe(sender) or not f[1] or f[1] == ns.pid then return end
   local p = ns:GetPerson(f[1], true)
   p.pvp = { at = now() }

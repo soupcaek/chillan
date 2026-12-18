@@ -39,6 +39,7 @@ W.SECTIONS = {
   { key = "chat", label = "Chat", pages = { "chat" } },
   { key = "progress", label = "Progress", pages = { "stats", "table", "graph", "titles", "ach", "history", "legend" } },
   { key = "dungeons", label = "Dungeons", pages = { "dungeons" } },
+  { key = "raids", label = "Raids", pages = { "raids" } },
   { key = "pvp", label = "PvP", pages = { "pvp" } },
   { key = "market", label = "Market", pages = { "market" } },
   { key = "inventory", label = "Inventory", pages = { "inventory" } },
@@ -49,7 +50,7 @@ W.SECTIONS = {
 }
 W.PAGE_LABELS = { home = "Home", friends = "Friends", cunts = "Cunt List", diedto = "Died to", more = "Crafters", chat = "Gang chat",
   stats = "Overview", table = "Table", graph = "Chart", titles = "Titles", history = "History", legend = "Legend book", ach = "Trophies", market = "Market", pvp = "PvP", qol = "QoL helpers", ideas = "Idea box", settings = "Settings", changelog = "What's new", notes = "Notes",
-  player = "Player", compare = "Compare", dungeons = "Dungeons", inventory = "Inventory" }
+  player = "Player", compare = "Compare", dungeons = "Dungeons", raids = "Raids", inventory = "Inventory" }
 W.lastPage = {}
 -- (1.1.7) Progress is one row of pages; Chart, Titles, History and Legend book live inside the Stats page
 W.VIRTUAL = { table = { "stats", "table" }, graph = { "stats", "graph" }, titles = { "stats", "titles" }, history = { "stats", "history" }, legend = { "stats", "legend" } }

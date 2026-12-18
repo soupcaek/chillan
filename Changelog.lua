@@ -3,9 +3,11 @@ local ADDON, ns = ...
 
 ns.CHANGELOG = {
   { v = "1.6.15", date = "18.12", items = {
+    "New Raids tab (next to Dungeons): This week shows who in the gang is saved to which raid and when it resets (every Chillan shares its own lockouts), this week's raid nights, the loot and the records. Raid nights, Records and Loot go through everything",
     "Raids: two raids of the gang in the same place at the same time are two feed lines again. A raid's boss lines carry its lockout, and a line that names its group doesn't take in someone who isn't in it. Before, both raids' kills ran together into one line stuck at 12 / 16",
     "Raids: Chillan knows who of the gang is in your raid from their Chillan's messages on the raid channel (the game hides names in raids), so one of you posts each boss, with the others named",
-    "Hyjal Summit: Sylvestris and Stormwraith, Priestess of the Eclipse and The Restoration of Ala'ro are the encounter names of Sylvestris Dusksong, Anara Chillwind and Elder Minderel: the raid has 13 bosses, not 16" } },
+    "Hyjal Summit: Sylvestris and Stormwraith, Priestess of the Eclipse and The Restoration of Ala'ro are the encounter names of Sylvestris Dusksong, Anara Chillwind and Elder Minderel: the raid has 13 bosses, not 16",
+    "Fixed: votes in gang polls were lost (the PvP numbers used the same message name)" } },
   { v = "1.6.14", date = "18.12", items = {
     "Dungeon and farm cards: click a boss or rare face to target it and put a skull on it. If it isn't near you nothing is marked and you keep your target",
     "A rare's face pulses while its nameplate is on screen, so you know a click will reach it" } },
