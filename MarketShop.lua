@@ -404,6 +404,7 @@ end
 -- what you get from here on (it.base is what you had at the click; using some up lowers it). "Count my
 -- bags" goes back to counting everything.
 function SL.BuyAgain(list)
+  SL.Sync(list)
   for _, it in ipairs(list and list.items or {}) do
     it.base = have(it.id)
     it.pend, it.pendBase, it.pendAt = nil, nil, nil
@@ -424,6 +425,97 @@ local function owned(it)
 end
 SL.Owned = owned
 
+---------------------------------------------------------------------------
+-- (1.6.17) combined lists: drag a list onto another and they make one shopping list that adds their
+-- mats up live (each recipe keeps its own number of crafts). Your bags count once, against the total,
+-- so nothing is bought twice. The lists themselves stay; take one out, or undo, from the right-click.
+---------------------------------------------------------------------------
+function SL.Uid(l)
+  if not l.uid then l.uid = string.format("%x%04x", math.floor(ns.Now()), math.random(0, 65535)) end
+  return l.uid
+end
+local function byUid(uid)
+  for i, l in ipairs(db().lists) do if l.uid == uid then return l, i end end
+end
+-- the lists in a combined list that still exist
+function SL.Members(combo)
+  local out = {}
+  for _, uid in ipairs(combo and combo.combo or {}) do
+    local l = byUid(uid)
+    if l and not l.combo then out[#out + 1] = l end
+  end
+  return out
+end
+local function needOf(list, it) return it.need or (it.n * (list.recipe and (list.crafts or 1) or 1)) end
+-- a combined list's items, worked out again from its lists (what it knew of each item stays:
+-- bought-but-in-the-mail, "Buy again", left out)
+function SL.Sync(combo)
+  if not (combo and combo.combo) then return end
+  local sum, order, parts = {}, {}, {}
+  for _, l in ipairs(SL.Members(combo)) do
+    for _, it in ipairs(l.items or {}) do
+      if not it.off then
+        local n = needOf(l, it)
+        if not sum[it.id] then order[#order + 1] = it.id sum[it.id] = 0 parts[it.id] = {} end
+        sum[it.id] = sum[it.id] + n
+        table.insert(parts[it.id], { name = l.name, n = n })
+      end
+    end
+  end
+  local keep = {}
+  for _, it in ipairs(combo.items or {}) do keep[it.id] = it end
+  combo.items = {}
+  for _, id in ipairs(order) do
+    local it = keep[id] or { id = id }
+    it.n, it.need, it.parts = sum[id], sum[id], parts[id]
+    combo.items[#combo.items + 1] = it
+  end
+  combo.crafts, combo.recipe = 1, nil
+end
+-- drop list `from` on list `to`
+function SL.Combine(from, to)
+  local d = db()
+  local a, b = d.lists[from], d.lists[to]
+  if not a or not b or a == b then return nil end
+  local function uidsOf(l) if l.combo then return l.combo end return { SL.Uid(l) } end
+  local target
+  if b.combo then target = b
+  elseif a.combo then target = a
+  else
+    target = { name = b.name .. " + " .. a.name, crafts = 1, items = {}, combo = {}, cat = SL.CatOf(b) }
+    table.insert(d.lists, to + 1, target)
+  end
+  local seen = {}
+  for _, u in ipairs(target.combo) do seen[u] = true end
+  for _, l in ipairs({ a, b }) do
+    if l ~= target then
+      for _, u in ipairs(uidsOf(l)) do if not seen[u] then seen[u] = true table.insert(target.combo, u) end end
+    end
+  end
+  -- a combined list dropped into another: the one dropped goes (its lists live on in the other)
+  if a.combo and a ~= target then
+    for i, l in ipairs(d.lists) do if l == a then table.remove(d.lists, i) break end end
+  end
+  if target.name and #SL.Members(target) > 2 and not target.named then
+    local names = {}
+    for _, l in ipairs(SL.Members(target)) do names[#names + 1] = l.name end
+    target.name = names[1] .. " + " .. (#names - 1) .. " more"
+  end
+  SL.Sync(target)
+  for i, l in ipairs(d.lists) do if l == target then d.listCur = i end end
+  return target
+end
+-- take a list out of a combined list (with one left, it's no longer a combination)
+function SL.TakeOut(combo, uid)
+  for i = #(combo.combo or {}), 1, -1 do if combo.combo[i] == uid then table.remove(combo.combo, i) end end
+  if #SL.Members(combo) < 2 then
+    for i, l in ipairs(db().lists) do if l == combo then SL.Delete(i) break end end
+    return nil
+  end
+  SL.Sync(combo)
+  return combo
+end
+
 function SL.Row(list, it)
   local need = it.need or (it.n * (list.recipe and (list.crafts or 1) or 1))
   local mail = SL.Pending(it)
@@ -433,7 +525,7 @@ function SL.Row(list, it)
   local L = AH.Listing(req.key)
   local usual = ns.Market and ns.Market.Get and ns.Market:Get(it.id)
   usual = usual and usual.v
-  local row = { id = it.id, need = need, have = got, mail = mail, buy = buy, req = req, off = it.off, usual = usual }
+  local row = { id = it.id, need = need, have = got, mail = mail, buy = buy, req = req, off = it.off, usual = usual, parts = it.parts }
   if buy == 0 then row.state = "have" return row end
   if not L or not L.rows then
     row.state = "unknown"
@@ -451,6 +543,7 @@ function SL.Row(list, it)
 end
 
 function SL.Rows(list)
+  SL.Sync(list)
   local rows = {}
   for _, it in ipairs(list and list.items or {}) do rows[#rows + 1] = SL.Row(list, it) end
   return rows
@@ -520,6 +613,7 @@ end
 
 -- ask the auction house for every row still to buy
 function SL.Check(list, cb, force)
+  SL.Sync(list)
   for _, it in ipairs(list and list.items or {}) do
     if have(it.id) + SL.Pending(it) < (it.need or it.n * (list.recipe and (list.crafts or 1) or 1)) then AH.Ask(AH.ShopReq({ id = it.id }), cb, force or false) end
   end

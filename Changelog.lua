@@ -2,6 +2,8 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.17", date = "19.12", items = {
+    "Shopping lists: drag a list onto the middle of another to combine them. The combined list adds their mats up live (each recipe keeps its own number of crafts) and counts your bags once against the total, so nothing is bought twice. Hover a mat to see what each list needs; right-click to take a list out or undo" } },
   { v = "1.6.16", date = "18.12", items = {
     "Boss and rare faces: the extra tooltip over the boss card is gone (the card shows alone again; clicking still targets and skulls)" } },
   { v = "1.6.15", date = "18.12", items = {

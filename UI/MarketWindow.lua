@@ -243,6 +243,12 @@ local function list(parent, cols, btnW, update, onClick)
       elseif mk then pcall(GameTooltip.SetHyperlink, GameTooltip, mk)
       elseif (it.itemID or it.id) and GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, it.itemID or it.id)
       else return end
+      -- (1.6.17) a combined shopping list: what each of its lists needs
+      if it.parts and #it.parts > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Needed for", 0.6, 0.63, 0.66)
+        for _, p in ipairs(it.parts) do GameTooltip:AddDoubleLine(p.name, tostring(p.n), 0.85, 0.87, 0.9, 1, 1, 1) end
+      end
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1622,6 +1628,8 @@ function W:BuildShopping(p)
           local nx = vis[k + 1]
           return { cat = v.cat, before = (nx and nx.kind == "list" and nx.cat == v.cat) and nx.idx or nil, y = v.y + v.h }
         end
+        -- (1.6.17) the middle of a list: combine with it
+        if v.kind == "list" and ry >= v.y + v.h * 0.25 and ry < v.y + v.h * 0.75 then return { combine = v.idx, y = v.y, h = v.h } end
         if ry < v.y + v.h / 2 then return { cat = v.cat, before = v.idx, y = v.y - 1 } end
         local nx = vis[k + 1]
         return { cat = v.cat, before = (nx and nx.kind == "list" and nx.cat == v.cat) and nx.idx or nil, y = v.y + v.h + 1 }
@@ -1631,10 +1639,25 @@ function W:BuildShopping(p)
     return last and { cat = last.cat, before = nil, y = last.y + last.h + 1 } or nil
   end
   S.DropTarget = dropTarget
+  S.dropBox = S.lcontent:CreateTexture(nil, "OVERLAY")
+  S.dropBox:SetColorTexture(hex(C.accent))
+  S.dropBox:SetAlpha(0.18)
+  S.dropBox:Hide()
   local function onDragUpdate()
     local t = S.drag and dropTarget()
-    if not t then S.dropLine:Hide() return end
+    if t and t.combine == S.drag.idx then t = nil end
+    if not t then S.dropLine:Hide() S.dropBox:Hide() return end
     S.drag.target = t
+    if t.combine then
+      S.dropLine:Hide()
+      S.dropBox:ClearAllPoints()
+      S.dropBox:SetPoint("TOPLEFT", S.lcontent, "TOPLEFT", 0, -t.y)
+      S.dropBox:SetPoint("TOPRIGHT", S.lcontent, "TOPRIGHT", 0, -t.y)
+      S.dropBox:SetHeight(t.h)
+      S.dropBox:Show()
+      return
+    end
+    S.dropBox:Hide()
     S.dropLine:ClearAllPoints()
     S.dropLine:SetPoint("TOPLEFT", S.lcontent, "TOPLEFT", 0, -t.y)
     S.dropLine:SetPoint("TOPRIGHT", S.lcontent, "TOPRIGHT", 0, -t.y)
@@ -1687,10 +1710,14 @@ function W:BuildShopping(p)
       self:SetAlpha(1)
       S.lcontent:SetScript("OnUpdate", nil)
       S.dropLine:Hide()
+      S.dropBox:Hide()
       local d = S.drag
       S.drag = nil
       local t = d and (d.target or dropTarget())
-      if t and d.idx then
+      if t and t.combine and d.idx and t.combine ~= d.idx then
+        SL.Combine(d.idx, t.combine)
+        W:DrawShopping()
+      elseif t and d.idx and not t.combine then
         SL.MoveList(d.idx, t.before ~= d.idx and t.before or nil, t.cat)
         W:DrawShopping()
       end
@@ -1700,13 +1727,21 @@ function W:BuildShopping(p)
       local l = SL.Lists()[idx]
       if not l then return end
       if button == "RightButton" then
-        UI.Menu(self, {
+        local items = {
           { text = "Rename", func = function()
-            UI.Prompt("Rename the list", { { label = "Name", value = l.name } }, function(v) SL.Rename(idx, v) W:DrawShopping() end)
+            UI.Prompt("Rename the list", { { label = "Name", value = l.name } }, function(v) SL.Rename(idx, v) l.named = true W:DrawShopping() end)
           end },
           { text = "Move to category …", func = function() catMenu(self, l, idx) end },
-          { text = "Delete the list", func = function() SL.Delete(idx) W:DrawShopping() end },
-        })
+        }
+        if l.combo then
+          for _, m in ipairs(SL.Members(l)) do
+            items[#items + 1] = { text = "Take out " .. m.name, func = function() SL.TakeOut(l, m.uid) W:DrawShopping() end }
+          end
+          items[#items + 1] = { text = "Undo combining (the lists stay)", func = function() SL.Delete(idx) W:DrawShopping() end }
+        else
+          items[#items + 1] = { text = "Delete the list", func = function() SL.Delete(idx) W:DrawShopping() end }
+        end
+        UI.Menu(self, items)
         return
       end
       SL.SetCur(idx)
@@ -1785,8 +1820,8 @@ function W:BuildShopping(p)
           r:SetPoint("TOPLEFT", 0, -y)
           r:SetPoint("RIGHT", S.lcontent, "RIGHT", 0, 0)
           local t = SL.Totals(l)
-          r.name:SetText(l.name)
-          r.sub:SetText(#l.items .. (#l.items == 1 and " item" or " items") .. (l.recipe and (" · " .. (l.crafts or 1) .. (l.crafts == 1 and " craft" or " crafts")) or "")
+          r.name:SetText((l.combo and (UI.InlineIcon("Plus", C.accent, 12) .. " ") or "") .. l.name)
+          r.sub:SetText((l.combo and (#SL.Members(l) .. " lists · ") or "") .. #l.items .. (#l.items == 1 and " item" or " items") .. (l.recipe and (" · " .. (l.crafts or 1) .. (l.crafts == 1 and " craft" or " crafts")) or "")
             .. "  ·  " .. (t.buy > 0 and (coins(t.buy) .. dim(" to buy")) or dim("nothing to buy")))
           r.bg:SetColorTexture(1, 1, 1, r.cur and 0.07 or 0)
           r.bar:SetShown(r.cur)
@@ -2139,7 +2174,13 @@ function W:DrawShopping()
   S.listP:SetTitle(l.name)
   S.title:SetText(l.name)
   local by = l.by and ns:GetPerson(l.by)
+  if l.combo then
+    local names = {}
+    for _, m in ipairs(SL.Members(l)) do names[#names + 1] = m.name .. (m.recipe and (m.crafts or 1) > 1 and (" ×" .. m.crafts) or "") end
+    S.sub:SetText("combined: " .. table.concat(names, " · ") .. dim("  (hover a mat for what each needs)"))
+  else
   S.sub:SetText(isRecipe and ("recipe" .. (by and (l.by == ns.pid and " · yours" or (" · from " .. (ns:PersonAlias(by) or ns.ShortName(by.main or "") or "?"))) or "") .. " · mats for") or (#l.items .. (#l.items == 1 and " item" or " items")))
+  end
   S.crafts:SetText(tostring(l.crafts or 1))
   local rows = SL.Rows(l)
   S.rows:SetData(rows)

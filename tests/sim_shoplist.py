@@ -145,6 +145,31 @@ LA.execute('ADDON_NS.MarketWin:DrawShopping()')
 check("the Need cell is there to click", LA.eval('(function() for _, r in ipairs(ADDON_NS.MarketWin.shopL.rows.rows or {}) do if r.needCell and r.needCell:IsShown() then return true end end return false end)()') == True)
 LA.execute('ADDON_NS.MarketWin:Show(5)'); run(1)
 check("Item Tracker moved to tab 5", LA.eval('ADDON_NS.MarketWin.pages[5]:IsShown()') == True)
+# (1.6.17) combining: two lists sharing a mat make one live list; bags count once; take out / undo
+LA.execute(r"""
+local SL = ADDON_NS.Shop
+local a = SL.New("Gloves") SL.AddItem(a, 7001, 8) SL.AddItem(a, 7003, 2)
+local b = SL.New("Chest") SL.AddItem(b, 7001, 5)
+local ia, ib
+for i, l in ipairs(SL.Lists()) do if l == a then ia = i end if l == b then ib = i end end
+COMBO = SL.Combine(ia, ib)
+""")
+rows = LA.eval('(function() local o = {} for _, r in ipairs(ADDON_NS.Shop.Rows(COMBO)) do o[#o+1] = r.id .. ":" .. r.need .. "/" .. r.have .. "/" .. r.buy end return table.concat(o, " ") end)()')
+print("  combined:", rows, "| name:", LA.eval('COMBO.name'))
+check("combined: thorium 8+5=13 needed, your 3 counted once, 10 to buy (%s)" % rows, rows.startswith("7001:13/3/10") and "7003:2/0/2" in rows)
+parts = LA.eval('(function() local o = {} for _, p in ipairs(COMBO.items[1].parts) do o[#o+1] = p.name .. "=" .. p.n end return table.concat(o, ",") end)()')
+check("hover breakdown: what each list needs (%s)" % parts, parts == "Gloves=8,Chest=5")
+LA.execute('for _, l in ipairs(ADDON_NS.Shop.Lists()) do if l.name == "Gloves" then l.items[1].n = 10 end end')
+rows = LA.eval('ADDON_NS.Shop.Rows(COMBO)[1].need')
+check("live: change a list, the combined one follows (%s)" % rows, rows == 15)
+LA.execute('local SL = ADDON_NS.Shop local f for i, l in ipairs(SL.Lists()) do if l.name == "Flask farm" then f = i end end local c for i, l in ipairs(SL.Lists()) do if l == COMBO then c = i end end SL.Combine(f, c)')
+check("a third list dropped on it joins (%s lists)" % LA.eval('#ADDON_NS.Shop.Members(COMBO)'), LA.eval('#ADDON_NS.Shop.Members(COMBO)') == 3)
+LA.execute('ADDON_NS.MarketWin:DrawShopping()')
+LA.execute('local SL = ADDON_NS.Shop for _, m in ipairs(SL.Members(COMBO)) do if m.name == "Flask farm" then SL.TakeOut(COMBO, m.uid) end end')
+check("take one out", LA.eval('#ADDON_NS.Shop.Members(COMBO)') == 2)
+n0 = LA.eval('#ADDON_NS.Shop.Lists()')
+LA.execute('local SL = ADDON_NS.Shop for _, m in ipairs(SL.Members(COMBO)) do if m.name == "Chest" then SL.TakeOut(COMBO, m.uid) end end')
+check("one list left: the combination is gone, the lists stay", LA.eval('#ADDON_NS.Shop.Lists()') == n0 - 1 and LA.eval('(function() for _, l in ipairs(ADDON_NS.Shop.Lists()) do if l.name == "Gloves" then return true end end end)()'))
 errors(A, "shop")
 print("FAILS:", fails) if fails else print("OK shopping lists")
 assert not fails
