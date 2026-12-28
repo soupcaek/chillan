@@ -726,6 +726,15 @@ function W:PaintFooter()
   self.gold:SetText(dim("Gold ") .. coins(okM and money or 0))
 end
 
+-- (1.6.18) an item picked on the Sell tab, the window open on it: background price searches wait
+-- (only while you're at it: picking, typing a price or amount, pointing at Post, posting; ten seconds
+-- after the last of those the prices of the rest of your bags fill in again)
+function W.TouchSell() if W.sell then W.sell.touched = GetTime() end end
+function AH.Selling()
+  local s = W.sell
+  return W.frame and W.frame:IsShown() and W.tab == 1 and s and s.cur ~= nil and s.touched and GetTime() - s.touched < 10 or false
+end
+
 function W:Show(i)
   self:Create()
   if i and i ~= self.tab and AH.DropBackground then AH.DropBackground() self.warm = nil self.warmAt = nil end
@@ -845,6 +854,7 @@ function W:BuildSell(p)
   s.price = edit(b, 120, "price", function(e) e:ClearFocus() end)
   s.price:SetPoint("TOPLEFT", 86, -48)
   s.price.edit:HookScript("OnTextChanged", function(e, user)
+    if user then W.TouchSell() end
     if user then s.userPrice = parseMoney(e:GetText()) end
     W:PaintSellTotals()
   end)
@@ -856,7 +866,7 @@ function W:BuildSell(p)
   s.qty = edit(b, 64, "", function(e) e:ClearFocus() end)
   s.qty:SetPoint("TOPLEFT", 86, -82)
   s.qty.edit:SetNumeric(true)
-  s.qty.edit:HookScript("OnTextChanged", function(e, user) if user then s.userQty = tonumber(e:GetText()) end W:PaintSellTotals() end)
+  s.qty.edit:HookScript("OnTextChanged", function(e, user) if user then s.userQty = tonumber(e:GetText()) W.TouchSell() end W:PaintSellTotals() end)
   s.of = UI.Text(b, 11, nil, C.dim)
   s.of:SetPoint("LEFT", s.qty, "RIGHT", 8, 0)
   s.all = button(b, 40, 20, "All", "mkGhost", function() if s.cur then s.userQty = s.cur.count s.qty:SetText(tostring(s.cur.count)) W:PaintSellTotals() end end)
@@ -880,6 +890,7 @@ function W:BuildSell(p)
   s.deposit = UI.Text(box, 11, nil, C.dim)
   s.deposit:SetPoint("CENTER", 10, 0)
   s.postBtn = button(box, 100, 32, "Post", "mkPri", function() W:DoPost() end)
+  s.postBtn:HookScript("OnEnter", function() W.TouchSell() end)
   s.postBtn:SetPoint("RIGHT", -10, 0)
   s.skipBtn = button(box, 64, 32, "Skip", "mkSec", function() W:SkipCurrent() end)
   s.skipBtn:SetPoint("RIGHT", s.postBtn, "LEFT", -8, 0)
@@ -1082,7 +1093,7 @@ end
 function W:SelectSell(e, quiet)
   local s = self.sell
   s.cur = e
-  if not quiet then AH.Hold(4) end
+  if not quiet then AH.Hold(4) W.TouchSell() end
   s.userPrice, s.userQty, s.armed = nil, nil, nil
   s.qty:SetText(tostring(e.count))
   s.price:SetText("")
@@ -1159,9 +1170,13 @@ function W:DoPost()
   local e, price, qty, dur = self:SellValues()
   if not e or not price then AH.Trace("Post clicked, but no item or price is picked") return end
   local s = self.sell
+  W.TouchSell()
   if not AH.CanPost() then
     -- (1.4.78) no chat line: the button itself says "Busy …" for a moment, then Post again
-    s.postBtn:SetLabel(AH.PostWaiting() and "Posting …" or "Busy …")
+    -- (1.6.18) nothing in the background gets the allowance meanwhile, and the button says Post the
+    -- moment the auction house is ready (its ready event repaints it)
+    AH.Hold(8)
+    s.postBtn:SetLabel(AH.PostWaiting() and "Posting …" or "Wait …")
     C_Timer.After(1.2, function() if W.sell then W:PaintSellTotals() end end)
     return
   end

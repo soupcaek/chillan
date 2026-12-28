@@ -264,7 +264,9 @@ local holdUntil = 0
 function AH.Hold(sec) holdUntil = math.max(holdUntil, GetTime() + (sec or 3)) C_Timer.After((sec or 3) + 0.05, function() pump() end) end
 function AH.Held() return GetTime() < holdUntil end
 local function busyHands()
-  return (AH.PostWaiting and AH.PostWaiting()) or (AH.buy and AH.buy.state) or false
+  -- (1.6.18) and while you have something picked to sell: every background search spends the
+  -- auction house's allowance, and with full bags Post said "Busy …" again and again
+  return (AH.PostWaiting and AH.PostWaiting()) or (AH.buy and AH.buy.state) or (AH.Selling and AH.Selling()) or false
 end
 pump = function()
   if not AH.Modern() then return end

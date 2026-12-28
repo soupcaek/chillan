@@ -2,6 +2,8 @@
 local ADDON, ns = ...
 
 ns.CHANGELOG = {
+  { v = "1.6.18", date = "28.12", items = {
+    "Selling with full bags: Post no longer says Busy all the time. While you have an item picked on the Sell tab, Chillan stops checking other prices in the background (that used up the auction house's allowance), and if the auction house still isn't ready the button says Wait and turns back to Post the moment it is" } },
   { v = "1.6.17", date = "19.12", items = {
     "Shopping lists: drag a list onto the middle of another to combine them. The combined list adds their mats up live (each recipe keeps its own number of crafts) and counts your bags once against the total, so nothing is bought twice. Hover a mat to see what each list needs; right-click to take a list out or undo" } },
   { v = "1.6.16", date = "18.12", items = {
